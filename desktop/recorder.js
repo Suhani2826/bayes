@@ -1,0 +1,48 @@
+// Shared mic recording + "send question to backend" helpers.
+window.Recorder = class {
+  constructor() { this.rec = null; this.chunks = []; this.stream = null; this.level = 0; }
+
+  get recording() { return !!this.rec && this.rec.state === "recording"; }
+
+  async start(onLevel) {
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    this.chunks = [];
+    this.rec = new MediaRecorder(this.stream, { mimeType: "audio/webm;codecs=opus" });
+    this.rec.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
+    this.rec.start();
+    // Volume meter so the kid can see they're being heard.
+    const ctx = new AudioContext();
+    const an = ctx.createAnalyser();
+    ctx.createMediaStreamSource(this.stream).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    const tick = () => {
+      if (!this.recording) { ctx.close(); return; }
+      an.getByteTimeDomainData(buf);
+      let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      onLevel && onLevel(peak / 128);
+      requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
+  stop() {
+    return new Promise((resolve) => {
+      this.rec.onstop = () => {
+        this.stream.getTracks().forEach(t => t.stop());
+        resolve(new Blob(this.chunks, { type: "audio/webm" }));
+      };
+      this.rec.stop();
+    });
+  }
+};
+
+window.askBackend = async function ({ audio, text, previousJobId }) {
+  const base = await window.buddy.backendUrl();
+  const fd = new FormData();
+  if (audio) fd.append("audio", audio, "question.webm");
+  if (text) fd.append("text", text);
+  if (previousJobId) fd.append("previous_job_id", previousJobId);
+  const r = await fetch(`${base}/ask`, { method: "POST", body: fd });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+};

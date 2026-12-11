@@ -1,0 +1,135 @@
+// Floating "buddy" bubble + video player window. Starts the Python backend if it isn't running.
+const { app, BrowserWindow, Menu, dialog, globalShortcut, ipcMain, screen, session, shell } = require("electron");
+const fs = require("fs");
+const { spawn } = require("child_process");
+const path = require("path");
+
+const BACKEND = process.env.BACKEND_URL || "http://127.0.0.1:8765";
+const ROOT = path.resolve(__dirname, "..");
+const HOTKEY = process.env.BUDDY_HOTKEY || "CommandOrControl+Shift+Space";
+const ICON = path.join(__dirname, "icon.png");
+
+app.commandLine.appendSwitch("enable-transparent-visuals");
+app.commandLine.appendSwitch("enable-features", "GlobalShortcutsPortal"); // global hotkey on Wayland
+
+let bubble, player, backendProc;
+
+async function backendUp() {
+  try { return (await fetch(`${BACKEND}/health`)).ok; } catch { return false; }
+}
+
+async function ensureBackend() {
+  if (await backendUp()) return;
+  const py = path.join(ROOT, ".venv", "bin", "python");
+  // From a terminal, show the backend's log there; from the app icon, write it to logs/server.log.
+  let stdio = "inherit";
+  if (!process.stdout.isTTY) {
+    fs.mkdirSync(path.join(ROOT, "logs"), { recursive: true });
+    const log = fs.openSync(path.join(ROOT, "logs", "server.log"), "a");
+    stdio = ["ignore", log, log];
+  }
+  backendProc = spawn(py, ["-u", "-m", "server.app"], { cwd: ROOT, stdio });
+  for (let i = 0; i < 60 && !(await backendUp()); i++) await new Promise(r => setTimeout(r, 500));
+}
+
+function createBubble() {
+  const { workArea } = screen.getPrimaryDisplay();
+  bubble = new BrowserWindow({
+    width: 220, height: 96, x: workArea.x + workArea.width - 240, y: workArea.y + workArea.height - 120,
+    frame: false, transparent: true, resizable: false, alwaysOnTop: true, skipTaskbar: true,
+    hasShadow: false, icon: ICON, webPreferences: { preload: path.join(__dirname, "preload.js") },
+  });
+  bubble.setAlwaysOnTop(true, "screen-saver");
+  bubble.setVisibleOnAllWorkspaces(true);
+  bubble.loadFile("bubble.html");
+}
+
+// view: "" (just show), "help", "history" (My videos) or "type" (focus the question box)
+function openPlayer(jobId, view = "") {
+  if (!player || player.isDestroyed()) {
+    player = new BrowserWindow({
+      width: 1000, height: 680, minWidth: 640, minHeight: 440, backgroundColor: "#0b0d12",
+      title: "Explainer Buddy", autoHideMenuBar: true, icon: ICON,
+      webPreferences: { preload: path.join(__dirname, "preload.js") },
+    });
+    player.loadFile("player.html", { query: { job: jobId || "", view } });
+  } else {
+    if (jobId) player.webContents.send("show-job", jobId);
+    if (view) player.webContents.send("show-view", view);
+    player.show();
+    player.focus();
+  }
+}
+
+app.whenReady().then(async () => {
+  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === "media"));
+  session.defaultSession.setPermissionCheckHandler((_wc, perm) => perm === "media");
+  createBubble();
+  ensureBackend().then(() => bubble.webContents.send("backend-ready"));
+
+  // On X11 we can grab the hotkey ourselves. On Wayland only the desktop can, so a GNOME
+  // custom shortcut runs `desktop/toggle.sh`, which reaches us through "second-instance" below.
+  if (process.env.XDG_SESSION_TYPE !== "wayland" && !globalShortcut.register(HOTKEY, hotkeyPressed)) {
+    console.warn(`Could not register hotkey ${HOTKEY}; click the bubble or run desktop/toggle.sh.`);
+  }
+});
+
+function hotkeyPressed() {
+  if (!bubble) return;
+  // Like a cursor buddy: hop next to the mouse, then start/stop listening.
+  const p = screen.getCursorScreenPoint();
+  const { workArea } = screen.getDisplayNearestPoint(p);
+  const x = Math.min(Math.max(p.x + 18, workArea.x), workArea.x + workArea.width - 220);
+  const y = Math.min(Math.max(p.y + 18, workArea.y), workArea.y + workArea.height - 96);
+  bubble.setPosition(Math.round(x), Math.round(y));
+  bubble.showInactive();
+  bubble.webContents.send("toggle-record");
+}
+
+// Only one buddy at a time. Launching again with --toggle presses the hotkey in the running one.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", (_e, argv) => {
+    if (argv.includes("--toggle")) hotkeyPressed();
+    else openPlayer(null, "history"); // clicked the app icon again: show their videos
+  });
+}
+
+ipcMain.handle("backend-url", () => BACKEND);
+ipcMain.on("open-player", (_e, jobId, view) => openPlayer(jobId, view));
+ipcMain.on("bubble-menu", () => {
+  Menu.buildFromTemplate([
+    { label: "Type a question…", click: () => openPlayer(null, "type") },
+    { label: "My videos", click: () => openPlayer(null, "history") },
+    { label: "How to use", click: () => openPlayer(null, "help") },
+    { type: "separator" },
+    { label: "Quit Explainer Buddy", click: () => app.quit() },
+  ]).popup({ window: bubble });
+});
+ipcMain.on("quit", () => app.quit());
+
+// "Save video": copy the finished MP4 wherever the student picks (defaults to ~/Videos).
+ipcMain.handle("save-video", async (_e, jobId, title) => {
+  if (!/^[0-9a-f]{6,32}$/.test(jobId || "")) return { ok: false, error: "Bad job id" };
+  const src = path.join(ROOT, "jobs", jobId, "video.mp4");
+  if (!fs.existsSync(src)) return { ok: false, error: "The video isn't finished yet." };
+  const name = (title || "explainer").replace(/[^\w\- ]+/g, "").trim().slice(0, 60) || "explainer";
+  const opts = { title: "Save video", defaultPath: path.join(app.getPath("videos"), `${name}.mp4`),
+                 filters: [{ name: "Video", extensions: ["mp4"] }] };
+  const win = player && !player.isDestroyed() ? player : null;
+  const { canceled, filePath } = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+  if (canceled || !filePath) return { ok: false, canceled: true };
+  await fs.promises.copyFile(src, filePath);
+  shell.showItemInFolder(filePath);
+  return { ok: true, path: filePath };
+});
+
+// Ctrl+C in the terminal should also stop the backend we started.
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => app.quit());
+
+app.on("will-quit", () => {
+  globalShortcut.unregisterAll();
+  if (backendProc) backendProc.kill();
+});
+app.on("window-all-closed", () => {}); // keep running while the bubble exists

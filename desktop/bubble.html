@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; connect-src http://127.0.0.1:* http://localhost:*">
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; font-family: system-ui, sans-serif; user-select: none; }
+  .wrap { display: flex; align-items: center; gap: 10px; height: 96px; padding: 0 12px; -webkit-app-region: drag; }
+  .orb {
+    -webkit-app-region: no-drag; cursor: pointer; flex: none;
+    width: 64px; height: 64px; border-radius: 50%; border: none;
+    background: radial-gradient(circle at 35% 30%, #7fd3ff, #2b7bd4 55%, #173b72);
+    box-shadow: 0 6px 20px rgba(0,0,0,.45), 0 0 0 0 rgba(88,196,221,.6);
+    display: grid; place-items: center; transition: transform .15s;
+  }
+  .orb:hover { transform: scale(1.06); }
+  .orb svg { width: 28px; height: 28px; fill: white; }
+  .orb.rec { background: radial-gradient(circle at 35% 30%, #ffd27f, #e8a33a 55%, #8a4b12); }
+  .orb.busy { animation: spin 1.2s linear infinite; background: conic-gradient(#58c4dd, #fcd34d, #83c167, #58c4dd); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .tip {
+    -webkit-app-region: no-drag; background: rgba(15,18,26,.92); color: #ece6e2; font-size: 13px;
+    padding: 8px 11px; border-radius: 12px; max-width: 130px; line-height: 1.3;
+    border: 1px solid rgba(255,255,255,.08);
+  }
+  .tip:empty { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <button class="orb" id="orb" title="Click (or Ctrl+Shift+Space) and ask me anything">
+    <svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+  </button>
+  <div class="tip" id="tip">Starting up…</div>
+</div>
+<script src="recorder.js"></script>
+<script>
+  const orb = document.getElementById("orb"), tip = document.getElementById("tip");
+  const rec = new Recorder();
+  let busy = false;
+
+  window.buddy.onBackendReady(() => {
+    // First time ever: a longer hello. After that, a quick reminder.
+    const first = !localStorage.getItem("greeted");
+    localStorage.setItem("greeted", "1");
+    tip.textContent = first ? "Hi! Click me and ask anything. Right-click for more." : "Ask me anything!";
+    setTimeout(() => tip.textContent = "", first ? 12000 : 4000);
+  });
+
+  async function toggle() {
+    if (busy) return;
+    if (!rec.recording) {
+      try {
+        await rec.start(level => orb.style.boxShadow = `0 6px 20px rgba(0,0,0,.45), 0 0 0 ${4 + level * 22}px rgba(252,211,77,.35)`);
+      } catch (e) { tip.textContent = "I can't reach the microphone."; return; }
+      orb.classList.add("rec");
+      tip.textContent = "Listening… click again when you're done";
+    } else {
+      const audio = await rec.stop();
+      orb.classList.remove("rec"); orb.style.boxShadow = "";
+      busy = true; orb.classList.add("busy"); tip.textContent = "Got it! Making your video…";
+      try {
+        const job = await askBackend({ audio });
+        window.buddy.openPlayer(job.id);
+        tip.textContent = "";
+      } catch (e) {
+        tip.textContent = "Hmm, the video maker isn't running.";
+      } finally { busy = false; orb.classList.remove("busy"); }
+    }
+  }
+  orb.addEventListener("click", toggle);
+  orb.addEventListener("contextmenu", (e) => { e.preventDefault(); window.buddy.showMenu(); });
+  window.buddy.onToggleRecord(toggle);
+</script>
+</body>
+</html>

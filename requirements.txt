@@ -1,0 +1,10 @@
+# Tested with these versions on Ubuntu 26.04 / Python 3.14
+manim>=0.22,<0.23
+faster-whisper>=1.2,<2
+piper-tts>=1.9,<2
+fastapi>=0.167
+uvicorn[standard]>=0.56
+httpx>=0.29
+python-multipart>=0.0.34
+python-dotenv>=1.2
+numpy>=2.3
