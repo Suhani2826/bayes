@@ -80,14 +80,17 @@
 <div class="panel" id="helpPanel"><div class="card">
   <button class="close" data-close>✕</button>
   <h2>How to use Explainer Buddy</h2>
-  <p>Ask any question and I'll make you a short animated video that explains it.</p>
-  <h3>Ask a question</h3>
+  <p>I can explain things <b>right on your screen</b>, or make you a short animated video.</p>
+  <h3>Ask about what's on your screen</h3>
   <ol>
-    <li>Click <b>🎤 Ask</b> (or the blue bubble on your screen, or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd>).</li>
-    <li>Say your question out loud.</li>
-    <li>Click again when you're done talking.</li>
+    <li>Open whatever you're stuck on: homework, a PDF, a website, a graph.</li>
+    <li>Click the <b>blue bubble</b> (or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd>) and ask out loud, like <i>"I don't get this step"</i>.</li>
+    <li>Click the bubble again when you're done talking.</li>
   </ol>
-  <p>Prefer typing? Type in the box at the bottom and press <kbd>Enter</kbd>.</p>
+  <p>My cursor flies to each part, circles and underlines it, and writes notes while I explain. The first time,
+     your computer asks which screen to share with me: pick your screen. Click the bubble any time to interrupt me.</p>
+  <h3>Get a video instead</h3>
+  <p>Say <i>"make me a video about…"</i>, or click <b>🎤 Ask</b> here / type below, and I'll make an animated video.</p>
   <h3>Watch</h3>
   <ul>
     <li>The first part starts in about half a minute. The rest is drawn while you watch.</li>
@@ -302,7 +305,10 @@ window.buddy.onShowView(showView);
   base = await window.buddy.backendUrl();
   if (jobId) load(jobId);
   showView(new URLSearchParams(location.search).get("view"));
+  const askText = new URLSearchParams(location.search).get("ask");
+  if (askText) ask({ text: askText });
 })();
+window.buddy.onAskText((text) => { closePanels(); ask({ text }); });
 </script>
 </body>
 </html>

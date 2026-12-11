@@ -1,7 +1,17 @@
 # Explainer Buddy
 
-A floating voice tutor for students. Click the bubble (or press **Ctrl+Shift+Space**), ask any question
-out loud, and it makes a short animated explainer video with narration, generated on the spot.
+A voice tutor that lives on your screen. Ask about whatever you're looking at (homework, a PDF, a graph,
+a website) and its cursor flies to each part, circles and underlines it and writes notes while it explains
+out loud. For bigger topics it can also make a short animated explainer video, generated on the spot.
+
+```
+ student asks (voice) ─▶ Whisper (local) ─┐
+ screenshot of the screen ────────────────┴─▶ Gemini: steps = { what to say, where to point, circle/underline/box, note }
+                                                        │
+        overlay: buddy cursor flies to each target, draws the mark and note ◀── Piper voice, one sentence at a time
+```
+
+**Video mode:**
 
 ```
  student speaks ─▶ Whisper (local) ─▶ AI plans the lesson ─▶ AI writes Manim code for each scene
@@ -11,6 +21,8 @@ out loud, and it makes a short animated explainer video with narration, generate
                                    Piper (local) reads the narration aloud
 ```
 
+- **Explains your screen.** Points at the exact symbol, line or chart it's talking about, step by step, and
+  adds the missing steps as handwritten notes. Starts talking about 4–6 seconds after you finish asking.
 - **Any subject.** Maths, science, history, geography, how things work.
 - **Teaches the real thing.** The AI first outlines the whole topic, works one example through with checked
   numbers, then writes scenes that use the subject's real notation, at a level matched to the question.
@@ -65,7 +77,10 @@ cd desktop && npm start
 
 Open **Explainer Buddy** from your app menu. A blue bubble appears in the bottom-right corner.
 
-- **Click the bubble** (it turns orange), ask your question, click again when you're done.
+- **Click the bubble** (it turns orange), ask about what's on your screen, click again when you're done.
+  The first time, Ubuntu asks which screen to share: pick yours (once per app launch; a Wayland rule).
+  Click the bubble while it's talking to interrupt and ask something else.
+- Say **"make me a video about…"** (or use the video window) for an animated video lesson.
 - **Ctrl+Shift+Space** does the same from anywhere.
 - **Right-click the bubble** for *Type a question*, *My videos*, *How to use* and *Quit*.
 - In the video window: click the bars under the video to jump between parts, **↺ Replay**,
@@ -101,6 +116,8 @@ names from the model list in Google AI Studio.
 | `server/prompts.py` | The teaching prompt and the Manim coding rules given to the AI |
 | `server/render.py` | Safety-checks the AI's code, renders it, sends errors back to the AI to fix, adds the voice |
 | `server/manim_kit/kit.py` | Visual style, building blocks (flows, cycles, timelines…) and the automatic layout checker |
+| `server/tutor.py` | Live screen tutor: screenshot + question → steps with what to say, where to point, marks and notes |
+| `desktop/overlay.html` | Full-screen click-through layer: the buddy cursor (curved flights), hand-drawn marks, notes, captions |
 | `server/speech.py` | Whisper (voice → text) and Piper (text → voice), both offline |
 | `server/llm.py` | One interface over Gemini / Groq / OpenRouter / Ollama, switching models when one is busy |
 | `desktop/` | Electron app: floating bubble, video player, My videos, help |
@@ -130,4 +147,6 @@ That's a guard rail, not a full sandbox: keep the server on `127.0.0.1` and don'
 
 - The AI sometimes draws a wrong number or a cramped scene; check important facts.
 - Free-tier limits: a long lesson uses 12–20 AI requests, and Google caps requests per minute and per day.
-- The bubble can't follow the cursor or always stay on top on Wayland (a Wayland restriction).
+- On Wayland, Ubuntu asks which screen to share each time the app starts, and the app runs through XWayland
+  so it can draw over the screen.
+- The buddy explains the primary monitor only.

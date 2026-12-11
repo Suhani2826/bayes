@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "description": "Floating voice tutor that answers questions with animated explainer videos",
   "main": "main.js",
-  "scripts": { "start": "electron ." },
+  "scripts": { "start": "electron --ozone-platform=x11 ." },
   "devDependencies": { "electron": "^39.0.0" }
 }

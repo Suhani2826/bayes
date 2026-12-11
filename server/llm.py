@@ -3,6 +3,7 @@
 Gemini uses its own REST API; Groq, OpenRouter and Ollama all speak the OpenAI
 chat-completions format, so they share one code path.
 """
+import base64
 import threading
 import time
 
@@ -36,11 +37,11 @@ def _gemini_models(code: bool) -> list[str]:
 
 
 def complete(system: str, user: str, *, json_mode: bool | dict = False, temperature: float = 0.6,
-             code: bool = False) -> str:
+             code: bool = False, images: list[tuple[str, bytes]] | None = None) -> str:
     """Ask the AI. code=True prefers the stronger model (Gemini only) for planning and animation code."""
     provider = config.LLM_PROVIDER
     if provider in ("groq", "openrouter", "ollama"):
-        return _with_waits(lambda: _openai_compatible(provider, system, user, json_mode, temperature))
+        return _with_waits(lambda: _openai_compatible(provider, system, user, json_mode, temperature, images))
     if provider != "gemini":
         raise LLMError(f"Unknown LLM_PROVIDER '{provider}'")
 
@@ -57,7 +58,7 @@ def complete(system: str, user: str, *, json_mode: bool | dict = False, temperat
             continue
         model = ready[0]
         try:
-            return _gemini(system, user, json_mode, temperature, model)
+            return _gemini(system, user, json_mode, temperature, model, images)
         except _RateLimited as e:
             print(f"[llm] {model} busy, trying another model")
             _park(model, e.retry_after or 20)
@@ -97,7 +98,7 @@ def _check(resp: httpx.Response) -> dict:
     return resp.json()
 
 
-def _gemini(system, user, json_mode, temperature, model) -> str:
+def _gemini(system, user, json_mode, temperature, model, images=None) -> str:
     if not config.GEMINI_API_KEY:
         raise LLMError("GEMINI_API_KEY is not set. Get a free key at https://aistudio.google.com/apikey and put it in .env")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -108,7 +109,9 @@ def _gemini(system, user, json_mode, temperature, model) -> str:
             gen["responseSchema"] = json_mode
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
-        "contents": [{"role": "user", "parts": [{"text": user}]}],
+        "contents": [{"role": "user", "parts": [
+            *({"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode()}} for mime, data in images or []),
+            {"text": user}]}],
         "generationConfig": gen,
     }
     resp = httpx.post(url, json=body, headers={"x-goog-api-key": config.GEMINI_API_KEY}, timeout=REQUEST_TIMEOUT)
@@ -128,7 +131,7 @@ _OPENAI_ENDPOINTS = {
 }
 
 
-def _openai_compatible(provider, system, user, json_mode, temperature) -> str:
+def _openai_compatible(provider, system, user, json_mode, temperature, images=None) -> str:
     base, key_fn, model_fn = _OPENAI_ENDPOINTS[provider]
     base = base or config.OLLAMA_URL
     key = key_fn()
@@ -137,7 +140,10 @@ def _openai_compatible(provider, system, user, json_mode, temperature) -> str:
     body = {
         "model": model_fn(),
         "temperature": temperature,
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": [
+            *({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode()}"}}
+              for mime, data in images or []),
+            {"type": "text", "text": user}] if images else user}],
     }
     if json_mode:
         body["response_format"] = {"type": "json_object"}

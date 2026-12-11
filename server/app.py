@@ -9,9 +9,10 @@ import uuid
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import config, pipeline
+from . import config, llm, pipeline, speech, tutor
 
 app = FastAPI(title="Explainer Buddy")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -51,6 +52,34 @@ async def ask(audio: UploadFile | None = File(None), text: str | None = Form(Non
         audio_path.write_bytes(await audio.read())
     return pipeline.start(text=text.strip() if text else None, audio_path=audio_path,
                           previous_job_id=previous_job_id, job_id=job_id)
+
+
+@app.post("/explain")
+def explain(audio: UploadFile | None = File(None), text: str | None = Form(None),
+            image: UploadFile | None = File(None)):
+    """Live tutor: the student's question (voice or text) + a screenshot -> steps that point at the screen."""
+    question = (text or "").strip()
+    if audio:
+        tmp = tutor.LIVE_DIR / "question.webm"
+        tmp.write_bytes(audio.file.read())
+        question = speech.transcribe(tmp)
+    if not question:
+        return {"kind": "error", "error": "I couldn't hear that. Try again a little closer to the mic?", "steps": []}
+    shot = image.file.read() if image else None
+    try:
+        return tutor.explain(question, shot, image.content_type if image else "image/jpeg")
+    except llm.LLMError as e:
+        return {"kind": "error", "question": question, "error": str(e), "steps": []}
+    except ValueError:  # unparseable reply
+        return {"kind": "error", "question": question, "error": "I got confused. Ask me again?", "steps": []}
+
+
+@app.get("/speak")
+def speak(text: str):
+    """Voice for one sentence (cached)."""
+    if not text.strip() or len(text) > 600:
+        raise HTTPException(400, "Bad text")
+    return FileResponse(tutor.speak_cached(text.strip()), media_type="audio/wav")
 
 
 @app.get("/jobs")

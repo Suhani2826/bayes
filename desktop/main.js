@@ -1,5 +1,6 @@
-// Floating "buddy" bubble + video player window. Starts the Python backend if it isn't running.
-const { app, BrowserWindow, Menu, dialog, globalShortcut, ipcMain, screen, session, shell } = require("electron");
+// Floating "buddy" bubble, a full-screen overlay where the buddy cursor explains things on screen,
+// and the video player window. Starts the Python backend if it isn't running.
+const { app, BrowserWindow, Menu, desktopCapturer, dialog, globalShortcut, ipcMain, screen, session, shell } = require("electron");
 const fs = require("fs");
 const { spawn } = require("child_process");
 const path = require("path");
@@ -10,9 +11,12 @@ const HOTKEY = process.env.BUDDY_HOTKEY || "CommandOrControl+Shift+Space";
 const ICON = path.join(__dirname, "icon.png");
 
 app.commandLine.appendSwitch("enable-transparent-visuals");
+// Run through XWayland: native Wayland apps can't place windows, stay on top, or overlay the screen.
+// (Screen sharing still goes through PipeWire, so it works on Wayland.)
+if (process.env.XDG_SESSION_TYPE === "wayland") app.commandLine.appendSwitch("ozone-platform", "x11");
 app.commandLine.appendSwitch("enable-features", "GlobalShortcutsPortal"); // global hotkey on Wayland
 
-let bubble, player, backendProc;
+let bubble, player, overlay, backendProc;
 
 async function backendUp() {
   try { return (await fetch(`${BACKEND}/health`)).ok; } catch { return false; }
@@ -44,18 +48,42 @@ function createBubble() {
   bubble.loadFile("bubble.html");
 }
 
+// The overlay covers the whole primary screen, is transparent, and never takes clicks.
+// It's only shown while the buddy is explaining something.
+function createOverlay() {
+  const d = screen.getPrimaryDisplay().bounds;
+  overlay = new BrowserWindow({
+    x: d.x, y: d.y, width: d.width, height: d.height, frame: false, transparent: true, resizable: false,
+    movable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, show: false,
+    webPreferences: { preload: path.join(__dirname, "preload.js"), backgroundThrottling: false },
+  });
+  overlay.setIgnoreMouseEvents(true);
+  overlay.setAlwaysOnTop(true, "screen-saver");
+  overlay.setVisibleOnAllWorkspaces(true);
+  overlay.loadFile("overlay.html", { query: { dx: d.x, dy: d.y, dw: d.width, dh: d.height } });
+}
+
+function showOverlay() {
+  if (!overlay || overlay.isDestroyed()) return;
+  overlay.setBounds(screen.getPrimaryDisplay().bounds);
+  overlay.showInactive();
+  overlay.setIgnoreMouseEvents(true);
+  bubble?.moveTop(); // keep the bubble clickable above the overlay
+}
+
 // view: "" (just show), "help", "history" (My videos) or "type" (focus the question box)
-function openPlayer(jobId, view = "") {
+function openPlayer(jobId, view = "", askText = "") {
   if (!player || player.isDestroyed()) {
     player = new BrowserWindow({
       width: 1000, height: 680, minWidth: 640, minHeight: 440, backgroundColor: "#0b0d12",
       title: "Explainer Buddy", autoHideMenuBar: true, icon: ICON,
       webPreferences: { preload: path.join(__dirname, "preload.js") },
     });
-    player.loadFile("player.html", { query: { job: jobId || "", view } });
+    player.loadFile("player.html", { query: { job: jobId || "", view, ask: askText || "" } });
   } else {
     if (jobId) player.webContents.send("show-job", jobId);
     if (view) player.webContents.send("show-view", view);
+    if (askText) player.webContents.send("ask-text", askText);
     player.show();
     player.focus();
   }
@@ -65,6 +93,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === "media"));
   session.defaultSession.setPermissionCheckHandler((_wc, perm) => perm === "media");
   createBubble();
+  createOverlay();
   ensureBackend().then(() => bubble.webContents.send("backend-ready"));
 
   // On X11 we can grab the hotkey ourselves. On Wayland only the desktop can, so a GNOME
@@ -98,11 +127,33 @@ if (!app.requestSingleInstanceLock()) {
 
 ipcMain.handle("backend-url", () => BACKEND);
 ipcMain.on("open-player", (_e, jobId, view) => openPlayer(jobId, view));
+// ---- Live screen tutor ----
+ipcMain.on("live", (_e, msg) => {
+  if (msg.type === "listening" || msg.type === "ask") showOverlay();
+  overlay?.webContents.send("live", msg);
+});
+ipcMain.on("live-state", (_e, state) => bubble?.webContents.send("live-state", state));
+ipcMain.on("overlay-done", () => overlay?.hide());
+ipcMain.on("make-video", (_e, topic) => openPlayer(null, "", topic));
+// Pick the screen to look at. On Wayland this opens the system "Share your screen" dialog (once per launch).
+ipcMain.handle("screen-source", async () => {
+  try {
+    const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
+    const primary = String(screen.getPrimaryDisplay().id);
+    const src = sources.find(s => s.display_id === primary) || sources[0];
+    return src ? { id: src.id } : null;
+  } catch (e) {
+    console.warn("screen capture unavailable:", e.message);
+    return null;
+  }
+});
+
 ipcMain.on("bubble-menu", () => {
   Menu.buildFromTemplate([
-    { label: "Type a question…", click: () => openPlayer(null, "type") },
+    { label: "Type a question (video)…", click: () => openPlayer(null, "type") },
     { label: "My videos", click: () => openPlayer(null, "history") },
     { label: "How to use", click: () => openPlayer(null, "help") },
+    { label: "Choose which screen I can see", click: () => overlay?.webContents.send("live", { type: "reshare" }) },
     { type: "separator" },
     { label: "Quit Explainer Buddy", click: () => app.quit() },
   ]).popup({ window: bubble });

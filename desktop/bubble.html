@@ -47,27 +47,26 @@
     setTimeout(() => tip.textContent = "", first ? 12000 : 4000);
   });
 
+  // Click (or hotkey) once: listen. Click again: send the question; the buddy explains on screen.
+  // Clicking while it's talking interrupts it and starts listening again, like a real conversation.
   async function toggle() {
-    if (busy) return;
     if (!rec.recording) {
       try {
         await rec.start(level => orb.style.boxShadow = `0 6px 20px rgba(0,0,0,.45), 0 0 0 ${4 + level * 22}px rgba(252,211,77,.35)`);
       } catch (e) { tip.textContent = "I can't reach the microphone."; return; }
-      orb.classList.add("rec");
+      window.buddy.live({ type: "listening" });
+      orb.classList.remove("busy"); orb.classList.add("rec");
       tip.textContent = "Listening… click again when you're done";
     } else {
       const audio = await rec.stop();
       orb.classList.remove("rec"); orb.style.boxShadow = "";
-      busy = true; orb.classList.add("busy"); tip.textContent = "Got it! Making your video…";
-      try {
-        const job = await askBackend({ audio });
-        window.buddy.openPlayer(job.id);
-        tip.textContent = "";
-      } catch (e) {
-        tip.textContent = "Hmm, the video maker isn't running.";
-      } finally { busy = false; orb.classList.remove("busy"); }
+      window.buddy.live({ type: "ask", audioBuf: await audio.arrayBuffer() });
     }
   }
+  window.buddy.onLiveState((state) => {
+    orb.classList.toggle("busy", state === "thinking");
+    tip.textContent = state === "thinking" ? "Looking at your screen…" : "";
+  });
   orb.addEventListener("click", toggle);
   orb.addEventListener("contextmenu", (e) => { e.preventDefault(); window.buddy.showMenu(); });
   window.buddy.onToggleRecord(toggle);
