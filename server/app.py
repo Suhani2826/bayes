@@ -49,7 +49,7 @@ def health():
         problems.append("Narration voice not downloaded")
     if not shutil.which("ffmpeg"):
         problems.append("ffmpeg not found")
-    return {"ok": not problems, "provider": config.LLM_PROVIDER, "problems": problems}
+    return {"ok": not problems, "provider": config.LLM_PROVIDER, "problems": problems, "api": 2}
 
 
 # ---------------------------------------------------------------- quick questions (bubble)

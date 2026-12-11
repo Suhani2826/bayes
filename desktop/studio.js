@@ -65,6 +65,7 @@ async function checkHealth() {
   const h = $("health");
   try {
     const r = await api("/health");
+    if (!r.api) { r.ok = false; r.problems = ["An old version of the app is still running. Quit it (right-click the bubble → Quit) and open it again."]; }
     h.className = "health " + (r.ok ? "ok" : "bad");
     h.querySelector("span").textContent = r.ok ? "Ready" : r.problems[0];
     $("problems").innerHTML = "";
