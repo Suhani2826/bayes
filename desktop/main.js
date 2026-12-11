@@ -2,7 +2,7 @@
 // and the video player window. Starts the Python backend if it isn't running.
 const { app, BrowserWindow, Menu, desktopCapturer, dialog, globalShortcut, ipcMain, screen, session, shell } = require("electron");
 const fs = require("fs");
-const { spawn } = require("child_process");
+const { execFile, spawn } = require("child_process");
 const path = require("path");
 
 const BACKEND = process.env.BACKEND_URL || "http://127.0.0.1:8765";
@@ -50,8 +50,19 @@ function createBubble() {
 
 // The overlay covers the whole primary screen, is transparent, and never takes clicks.
 // It's only shown while the buddy is explaining something.
+// The area covering every monitor (portal screenshots include all of them).
+function allScreens() {
+  const ds = screen.getAllDisplays().map(d => d.bounds);
+  const x0 = Math.min(...ds.map(b => b.x)), y0 = Math.min(...ds.map(b => b.y));
+  const x1 = Math.max(...ds.map(b => b.x + b.width)), y1 = Math.max(...ds.map(b => b.y + b.height));
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+// 1px shorter than the screen: GNOME treats an undecorated window that exactly covers a monitor as
+// "fullscreen" and would hide the top bar.
+const overlayBounds = () => { const a = allScreens(); return { ...a, height: a.height - 1 }; };
+
 function createOverlay() {
-  const d = screen.getPrimaryDisplay().bounds;
+  const d = overlayBounds(), p = screen.getPrimaryDisplay().bounds, a = allScreens();
   overlay = new BrowserWindow({
     x: d.x, y: d.y, width: d.width, height: d.height, frame: false, transparent: true, resizable: false,
     movable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, show: false,
@@ -60,12 +71,37 @@ function createOverlay() {
   overlay.setIgnoreMouseEvents(true);
   overlay.setAlwaysOnTop(true, "screen-saver");
   overlay.setVisibleOnAllWorkspaces(true);
-  overlay.loadFile("overlay.html", { query: { dx: d.x, dy: d.y, dw: d.width, dh: d.height } });
+  overlay.loadFile("overlay.html", { query: { ax: a.x, ay: a.y, aw: a.width, ah: a.height, px: p.x, py: p.y, pw: p.width, ph: p.height } });
+}
+
+// ---- Follow the mouse (needs the small GNOME extension in desktop/gnome-extension) ----
+const POINTER = ["--session", "--dest", "org.gnome.Shell", "--object-path", "/io/github/ExplainerBuddy/Pointer"];
+let following = false, pointerMon = null;
+function startFollowing() {
+  execFile("gdbus", ["call", ...POINTER, "--method", "io.github.ExplainerBuddy.Pointer.GetPosition"], { timeout: 3000 },
+    (err, out) => {
+      if (err) { console.log("pointer extension not active: the buddy waits by the bubble instead of following the mouse"); return; }
+      following = true;
+      sendPointer(out);
+      showOverlay();
+      overlay?.webContents.send("live", { type: "follow", on: true });
+      pointerMon = spawn("gdbus", ["monitor", ...POINTER]);
+      let buf = "";
+      pointerMon.stdout.on("data", (d) => {
+        buf += d; const lines = buf.split("\n"); buf = lines.pop();
+        const last = lines.filter(l => l.includes(".Moved")).pop();
+        if (last) sendPointer(last);
+      });
+    });
+}
+function sendPointer(text) {
+  const m = /\((-?\d+),\s*(-?\d+)\)/.exec(text);
+  if (m && overlay && !overlay.isDestroyed()) overlay.webContents.send("pointer", { x: +m[1], y: +m[2] });
 }
 
 function showOverlay() {
   if (!overlay || overlay.isDestroyed()) return;
-  overlay.setBounds(screen.getPrimaryDisplay().bounds);
+  overlay.setBounds(overlayBounds());
   overlay.showInactive();
   overlay.setIgnoreMouseEvents(true);
   bubble?.moveTop(); // keep the bubble clickable above the overlay
@@ -94,6 +130,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler((_wc, perm) => perm === "media");
   createBubble();
   createOverlay();
+  overlay.webContents.once("did-finish-load", startFollowing);
   ensureBackend().then(() => bubble.webContents.send("backend-ready"));
 
   // On X11 we can grab the hotkey ourselves. On Wayland only the desktop can, so a GNOME
@@ -133,8 +170,28 @@ ipcMain.on("live", (_e, msg) => {
   overlay?.webContents.send("live", msg);
 });
 ipcMain.on("live-state", (_e, state) => bubble?.webContents.send("live-state", state));
-ipcMain.on("overlay-done", () => overlay?.hide());
+ipcMain.on("overlay-done", () => { if (!following) overlay?.hide(); });
 ipcMain.on("make-video", (_e, topic) => openPlayer(null, "", topic));
+// Silent screenshot of all monitors through the desktop portal (no dialog once permission is granted).
+// Returns PNG bytes, or null if not allowed: then the overlay falls back to screen sharing.
+let portalDenied = false;
+ipcMain.handle("screenshot", () => new Promise((resolve) => {
+  if (portalDenied) return resolve(null);
+  execFile("/usr/bin/python3", [path.join(__dirname, "screenshot.py")], { timeout: 15000 }, (err, stdout) => {
+    try {
+      const r = JSON.parse(stdout.trim().split("\n").pop());
+      if (!r.ok) {
+        if (r.code === 2 || r.code === -1) portalDenied = true;  // not allowed / not registrable: stop trying this launch
+        console.warn("portal screenshot unavailable:", r.error);
+        return resolve(null);
+      }
+      const png = fs.readFileSync(r.path);
+      fs.unlink(r.path, () => {});
+      resolve(png);
+    } catch (e) { console.warn("screenshot failed:", err?.message || e.message); resolve(null); }
+  });
+}));
+
 // Pick the screen to look at. On Wayland this opens the system "Share your screen" dialog (once per launch).
 ipcMain.handle("screen-source", async () => {
   try {
@@ -182,5 +239,6 @@ for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => app.qui
 app.on("will-quit", () => {
   globalShortcut.unregisterAll();
   if (backendProc) backendProc.kill();
+  if (pointerMon) pointerMon.kill();
 });
 app.on("window-all-closed", () => {}); // keep running while the bubble exists

@@ -77,9 +77,12 @@ cd desktop && npm start
 
 Open **Explainer Buddy** from your app menu. A blue bubble appears in the bottom-right corner.
 
-- **Click the bubble** (it turns orange), ask about what's on your screen, click again when you're done.
-  The first time, Ubuntu asks which screen to share: pick yours (once per app launch; a Wayland rule).
-  Click the bubble while it's talking to interrupt and ask something else.
+- **Click the bubble** (it turns orange) and ask about what's on your screen. Just stop talking when you're
+  done: it notices the pause. Click the bubble while it's talking to interrupt and ask something else.
+- **Screen-buddy mode (recommended on GNOME):** run `./enable-screen-features.sh` once, then log out and in.
+  It lets the buddy take screenshots without asking (all monitors), and installs a tiny GNOME extension so the
+  buddy's cursor follows your mouse. Undo any time with `./enable-screen-features.sh --undo`.
+  Without it, Ubuntu asks which screen to share each time the app starts, and the buddy waits by the bubble.
 - Say **"make me a video about…"** (or use the video window) for an animated video lesson.
 - **Ctrl+Shift+Space** does the same from anywhere.
 - **Right-click the bubble** for *Type a question*, *My videos*, *How to use* and *Quit*.
@@ -117,6 +120,8 @@ names from the model list in Google AI Studio.
 | `server/render.py` | Safety-checks the AI's code, renders it, sends errors back to the AI to fix, adds the voice |
 | `server/manim_kit/kit.py` | Visual style, building blocks (flows, cycles, timelines…) and the automatic layout checker |
 | `server/tutor.py` | Live screen tutor: screenshot + question → steps with what to say, where to point, marks and notes |
+| `desktop/screenshot.py` | Silent screenshots through the desktop portal (after the one-time permission) |
+| `desktop/gnome-extension/` | Tiny GNOME Shell extension that reports the mouse position so the buddy can follow it |
 | `desktop/overlay.html` | Full-screen click-through layer: the buddy cursor (curved flights), hand-drawn marks, notes, captions |
 | `server/speech.py` | Whisper (voice → text) and Piper (text → voice), both offline |
 | `server/llm.py` | One interface over Gemini / Groq / OpenRouter / Ollama, switching models when one is busy |
@@ -147,6 +152,5 @@ That's a guard rail, not a full sandbox: keep the server on `127.0.0.1` and don'
 
 - The AI sometimes draws a wrong number or a cramped scene; check important facts.
 - Free-tier limits: a long lesson uses 12–20 AI requests, and Google caps requests per minute and per day.
-- On Wayland, Ubuntu asks which screen to share each time the app starts, and the app runs through XWayland
-  so it can draw over the screen.
-- The buddy explains the primary monitor only.
+- The app runs through XWayland so it can draw over the screen.
+- Without `enable-screen-features.sh`, it explains the main monitor only and asks to share the screen each launch.

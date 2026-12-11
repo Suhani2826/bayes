@@ -15,9 +15,11 @@ contextBridge.exposeInMainWorld("buddy", {
   // Live screen tutor
   live: (msg) => ipcRenderer.send("live", msg),                       // bubble -> overlay (listening / ask / stop)
   onLive: (fn) => ipcRenderer.on("live", (_e, msg) => fn(msg)),       // overlay receives
+  onPointer: (fn) => ipcRenderer.on("pointer", (_e, p) => fn(p)),     // mouse position (with the GNOME extension)
   liveState: (state) => ipcRenderer.send("live-state", state),        // overlay -> bubble (thinking / talking / idle)
   onLiveState: (fn) => ipcRenderer.on("live-state", (_e, s) => fn(s)),
   screenSource: () => ipcRenderer.invoke("screen-source"),
+  screenshot: () => ipcRenderer.invoke("screenshot"),
   makeVideo: (topic) => ipcRenderer.send("make-video", topic),
   overlayDone: () => ipcRenderer.send("overlay-done"),
 });

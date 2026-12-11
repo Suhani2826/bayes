@@ -113,5 +113,12 @@ if command -v gsettings >/dev/null && ask "Use Ctrl+Shift+Space to ask a questio
   gsettings set $schema.custom-keybinding:$path binding '<Control><Shift>space'
 fi
 
+# 9. Screen-buddy permissions (GNOME) --------------------------------------------
+if command -v gnome-extensions >/dev/null; then
+  say "Optional: let the buddy see your screen without asking each launch, and follow your mouse"
+  echo "    (stores a screenshot permission for this app and installs a tiny GNOME extension; undo: ./enable-screen-features.sh --undo)"
+  if ask "Enable these?"; then ./enable-screen-features.sh; fi
+fi
+
 say "Done! Open \"Explainer Buddy\" from your app menu."
 grep -q '^GEMINI_API_KEY=.\+' .env || warn "Remember to put your Gemini API key in $DIR/.env first."

@@ -44,14 +44,18 @@
 const $ = (id) => document.getElementById(id);
 const cursor = $("cursor"), bubbleEl = $("bubble"), marks = $("marks");
 const q = new URLSearchParams(location.search);
-const DISPLAY = { x: +q.get("dx"), y: +q.get("dy"), w: +q.get("dw"), h: +q.get("dh") };  // screen being explained
+const ALL = { x: +q.get("ax"), y: +q.get("ay"), w: +q.get("aw"), h: +q.get("ah") };       // every monitor
+const PRIMARY = { x: +q.get("px"), y: +q.get("py"), w: +q.get("pw"), h: +q.get("ph") };   // main monitor
+let DISPLAY = PRIMARY;  // the area the current screenshot shows
 let base = "", stream = null, runId = 0, audio = null;
 let pos = { x: innerWidth - 150, y: innerHeight - 170 };  // cursor tip, in page coords
 
 // ---------- helpers ----------
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const home = () => ({ x: innerWidth - 150, y: innerHeight - 170 });   // near the bubble
+// Idle spot: next to the mouse (like Clicky) when we know where it is, otherwise near the bubble.
+let following = false, mouse = null, busy = false;
+const home = () => following && mouse ? { x: mouse.x + 35, y: mouse.y + 25 } : { x: innerWidth - 150, y: innerHeight - 170 };
 // box_2d [ymin, xmin, ymax, xmax] in 0..1000 of the screenshot -> page pixels
 function boxToPage(b) {
   const sx = window.screenX || 0, sy = window.screenY || 0;
@@ -191,7 +195,21 @@ async function ensureStream() {
   return true;
 }
 async function captureScreen() {
+  // 1) Silent screenshot of all monitors (portal, once permission is granted)
   try {
+    const png = await window.buddy.screenshot();
+    if (png) {
+      const bmp = await createImageBitmap(new Blob([png], { type: "image/png" }));
+      const scale = Math.min(1, 1600 / bmp.width), c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      DISPLAY = ALL;
+      return await new Promise(r => c.toBlob(r, "image/jpeg", .82));
+    }
+  } catch (e) { console.warn("portal screenshot failed:", e); }
+  // 2) Fallback: screen sharing (asks which screen once per launch), main monitor only
+  try {
+    DISPLAY = PRIMARY;
     if (!(await ensureStream())) return null;
     const v = $("cap");
     await new Promise(r => v.requestVideoFrameCallback ? v.requestVideoFrameCallback(() => r()) : setTimeout(r, 120));
@@ -231,12 +249,16 @@ function stop() {
 
 async function ask({ audioBuf, text }) {
   stop();
+  busy = true;
   const myRun = runId;
   clearAll();
   window.buddy.liveState("thinking");
   showCursor(true); setCursorState("thinking"); say("");
 
+  cursor.style.visibility = "hidden";            // keep the buddy itself out of the screenshot
+  await sleep(60);
   const shot = await captureScreen();
+  cursor.style.visibility = "";
   if (myRun !== runId) return;
   const fd = new FormData();
   if (audioBuf) fd.append("audio", new Blob([audioBuf], { type: "audio/webm" }), "question.webm");
@@ -294,11 +316,28 @@ async function ask({ audioBuf, text }) {
 async function finish(myRun) {
   say(""); clearAll(true);
   await fly(home(), myRun);
-  if (myRun === runId) { showCursor(false); window.buddy.overlayDone(); }
+  if (myRun === runId) {
+    busy = false; setCursorState("");
+    if (!following) showCursor(false);
+    window.buddy.overlayDone();
+  }
 }
 
+// Follow the mouse while idle: glide toward it smoothly, a little below-right of it.
+window.buddy.onPointer((p) => {
+  mouse = { x: p.x - (window.screenX || 0), y: p.y - (window.screenY || 0) };
+});
+(function followLoop() {
+  if (following && mouse && !busy) {
+    const t = home(), k = 0.35;
+    if (Math.abs(t.x - pos.x) > .5 || Math.abs(t.y - pos.y) > .5) placeCursor(pos.x + (t.x - pos.x) * k, pos.y + (t.y - pos.y) * k);
+  }
+  requestAnimationFrame(followLoop);
+})();
+
 window.buddy.onLive((msg) => {
-  if (msg.type === "listening") { stop(); clearAll(); say(""); showCursor(true); placeCursor(home().x, home().y); setCursorState("listening"); }
+  if (msg.type === "listening") { stop(); busy = false; clearAll(); say(""); showCursor(true); if (!following) placeCursor(home().x, home().y); setCursorState("listening"); }
+  else if (msg.type === "follow") { following = msg.on; showCursor(true); }
   else if (msg.type === "ask") ask(msg);
   else if (msg.type === "stop") { stop(); finish(runId); }
   else if (msg.type === "reshare") { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }

@@ -1,0 +1,7 @@
+{
+  "uuid": "explainer-buddy@suhani2826.github.io",
+  "name": "Explainer Buddy pointer",
+  "description": "Lets the Explainer Buddy tutor cursor follow your mouse (Wayland hides the mouse position from apps). Only reports the pointer position on the session bus.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "url": "https://github.com/Suhani2826/bayes"
+}

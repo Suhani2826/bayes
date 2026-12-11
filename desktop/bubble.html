@@ -51,17 +51,42 @@
   // Clicking while it's talking interrupts it and starts listening again, like a real conversation.
   async function toggle() {
     if (!rec.recording) {
+      // Talk naturally: once you've said something, a short pause ends the question (no need to click again).
+      const t0 = Date.now(); let heard = false, lastLoud = 0, noise = 0, thresh = 0.12;
       try {
-        await rec.start(level => orb.style.boxShadow = `0 6px 20px rgba(0,0,0,.45), 0 0 0 ${4 + level * 22}px rgba(252,211,77,.35)`);
+        await rec.start(level => {
+          orb.style.boxShadow = `0 6px 20px rgba(0,0,0,.45), 0 0 0 ${4 + level * 22}px rgba(252,211,77,.35)`;
+          const now = Date.now();
+          if (now - t0 < 400) { noise = Math.max(noise, level); thresh = Math.max(0.1, noise * 1.8 + 0.04); return; }  // room noise
+          if (level > thresh) { heard = true; lastLoud = now; }
+          if (!rec.recording || stopping) return;
+          if (heard && now - lastLoud > 1300) autoStop();                 // finished talking
+          else if (!heard && now - t0 > 8000) autoStop(true);             // said nothing
+          else if (now - t0 > 45000) autoStop();                          // very long question
+        });
       } catch (e) { tip.textContent = "I can't reach the microphone."; return; }
       window.buddy.live({ type: "listening" });
       orb.classList.remove("busy"); orb.classList.add("rec");
-      tip.textContent = "Listening… click again when you're done";
+      tip.textContent = "Listening… just stop talking when you're done";
     } else {
       const audio = await rec.stop();
       orb.classList.remove("rec"); orb.style.boxShadow = "";
       window.buddy.live({ type: "ask", audioBuf: await audio.arrayBuffer() });
     }
+  }
+  let stopping = false;
+  async function autoStop(silent = false) {
+    stopping = true;
+    if (silent) {
+      await rec.stop();
+      orb.classList.remove("rec"); orb.style.boxShadow = "";
+      window.buddy.live({ type: "stop" });
+      tip.textContent = "I didn't hear anything. Click me and try again!";
+      setTimeout(() => { if (!rec.recording) tip.textContent = ""; }, 4000);
+    } else {
+      await toggle();
+    }
+    stopping = false;
   }
   window.buddy.onLiveState((state) => {
     orb.classList.toggle("busy", state === "thinking");
