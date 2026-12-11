@@ -21,6 +21,15 @@ out loud. For bigger topics it can also make a short animated explainer video, g
                                    Piper (local) reads the narration aloud
 ```
 
+It's a small suite, all in one **Studio** window (plus the floating bubble for quick questions):
+
+| Tab | What it does |
+|---|---|
+| 🖥️ **Live Tutor** | Ask about your screen. Every explanation is saved, and **🎬 Make video** turns one into a video: the screenshot, the cursor flying, the marks, notes and voice |
+| 🎬 **Video Studio** | Type or say a topic, pick level / length / voice. **Plan first** to edit the scenes (what's said, what's drawn, order), then draw. **↻ Redo** any scene with a change request like "make the labels bigger" |
+| 📚 **Library** | Every video, with thumbnails, search, rename, delete, and export (MP4 + subtitles) |
+| ⚙️ **Settings** | API keys, student level, lesson length, picture quality, speech model, extra narrator voices (one-click download), screen permission status |
+
 - **Explains your screen.** Points at the exact symbol, line or chart it's talking about, step by step, and
   adds the missing steps as handwritten notes. Starts talking about 4–6 seconds after you finish asking.
 - **Any subject.** Maths, science, history, geography, how things work.
@@ -83,22 +92,29 @@ Open **Explainer Buddy** from your app menu. A blue bubble appears in the bottom
   It lets the buddy take screenshots without asking (all monitors), and installs a tiny GNOME extension so the
   buddy's cursor follows your mouse. Undo any time with `./enable-screen-features.sh --undo`.
   Without it, Ubuntu asks which screen to share each time the app starts, and the buddy waits by the bubble.
-- Say **"make me a video about…"** (or use the video window) for an animated video lesson.
+- Say **"make me a video about…"** for an animated video lesson. It opens in the Studio.
 - **Ctrl+Shift+Space** does the same from anywhere.
-- **Right-click the bubble** for *Type a question*, *My videos*, *How to use* and *Quit*.
-- In the video window: click the bars under the video to jump between parts, **↺ Replay**,
-  **⬇ Save video**, **📚 My videos**, and **? How to use** (a guide written for students).
-- Ask a follow-up like *"wait, why?"* and the next video builds on the last one.
+- **Right-click the bubble** for *Open Studio*, *Make a video*, *Library*, *Past screen explanations*,
+  *Settings*, *How to use* and *Quit*. Opening the app again from the menu shows the Library.
+- **Video Studio:** **✨ Make video** plans and draws straight away; **📝 Plan first** lets you edit the scenes
+  before anything is drawn. After drawing, edit any scene and press **🎬 Draw** again: only changed scenes
+  are redrawn, and reordering or removing scenes just re-joins the video. Click the bars under the video
+  to jump between scenes; **CC** toggles captions; **⬇ MP4 / ⬇ Subtitles** export.
+- Starting a new video from a finished one offers **Follow up on "…"**, so the next video builds on the last.
 
 Tips for good videos: be specific ("how do I add fractions with different denominators?"), and ask for
 what you want ("…with a table", "…explain it for a 10-year-old").
 
-## Settings (`.env`)
+## Settings
+
+Most settings are in the Studio's **⚙️ Settings** tab. They're saved in `.env`, which you can also edit by hand:
 
 | Setting | What it does |
 |---|---|
 | `GEMINI_API_KEY` | Your free key from Google AI Studio |
 | `STUDENT_LEVEL` | `auto` (judged from each question), or e.g. `age 10`, `high school`, `university` |
+| `LESSON_LENGTH` | `auto`, `short` (3–5 scenes) or `full` (8–12 scenes, the whole topic) |
+| `PIPER_VOICE` | Narrator voice (download more in Settings) |
 | `GEMINI_CODE_MODEL` | Model that plans lessons and writes animation code (default `gemini-3-flash-preview`) |
 | `GEMINI_MODEL` | Faster model used when the main one is busy (default `gemini-3.5-flash-lite`) |
 | `GEMINI_BACKUP_MODELS` | More models to switch to when the free tier is busy (each has its own quota) |
@@ -114,8 +130,9 @@ names from the model list in Google AI Studio.
 
 | File | Job |
 |---|---|
-| `server/app.py` | Local web server the app talks to: `POST /ask`, `GET /jobs`, `GET /jobs/{id}`, `/media/...` |
-| `server/pipeline.py` | One question → lesson plan → scenes in parallel → final video |
+| `server/app.py` | Local web server the app talks to (only the app's own pages may call it). See `/docs` |
+| `server/pipeline.py` | Videos as editable projects: plan → edit → draw scenes in parallel → join, subtitles, thumbnail; redo one scene |
+| `server/screen_video.py` | Turns a saved screen explanation into a video (fixed Manim scene over the screenshot + the voice) |
 | `server/prompts.py` | The teaching prompt and the Manim coding rules given to the AI |
 | `server/render.py` | Safety-checks the AI's code, renders it, sends errors back to the AI to fix, adds the voice |
 | `server/manim_kit/kit.py` | Visual style, building blocks (flows, cycles, timelines…) and the automatic layout checker |
@@ -125,7 +142,8 @@ names from the model list in Google AI Studio.
 | `desktop/overlay.html` | Full-screen click-through layer: the buddy cursor (curved flights), hand-drawn marks, notes, captions |
 | `server/speech.py` | Whisper (voice → text) and Piper (text → voice), both offline |
 | `server/llm.py` | One interface over Gemini / Groq / OpenRouter / Ollama, switching models when one is busy |
-| `desktop/` | Electron app: floating bubble, video player, My videos, help |
+| `desktop/studio.*` | The Studio window: Live Tutor, Video Studio, Library, Settings, Help |
+| `desktop/` | Electron app: floating bubble, overlay, Studio |
 
 If a scene's code fails three times, that scene becomes a simple text slide so the video always finishes.
 
@@ -133,6 +151,7 @@ If a scene's code fails three times, that scene becomes a simple text slide so t
 
 - Run from a terminal to see the live log: `cd desktop && npm start`.
   From the app menu, logs go to `logs/app.log` and `logs/server.log`.
+- Screen explanations are saved in `jobs/live/<id>/` (`screen.jpg` + `answer.json`).
 - Every video gets a folder `jobs/<id>/` with the lesson plan (`storyboard.json`), the AI's code
   (`sceneN.py`), errors from failed attempts (`sceneN_errorK.txt`), audio and the final `video.mp4`.
 - API docs while running: <http://127.0.0.1:8765/docs>. Health check: <http://127.0.0.1:8765/health>.

@@ -62,13 +62,19 @@ def storyboard_user(question: str, history: list[dict]) -> str:
     return "\n".join(parts)
 
 
-def storyboard_system(level: str) -> str:
+def storyboard_system(level: str, length: str = "auto") -> str:
     if level and level.lower() != "auto":
         rule = f"the student is at this level: {level}. Teach at that level."
     else:
         rule = ("infer it from the question itself (e.g. Gaussian elimination -> late high school / university; "
                 "'why is the sky blue' asked simply -> primary school). Name it, e.g. \"university\".")
-    return STORYBOARD_SYSTEM.replace("{level_rule}", rule)
+    out = STORYBOARD_SYSTEM.replace("{level_rule}", rule)
+    if length == "short":
+        out += ("\n\nLENGTH: the student wants a SHORT video: 3-5 scenes on the core idea and one worked example. "
+                "Keep the outline to the essentials.")
+    elif length == "full":
+        out += ("\n\nLENGTH: the student wants the FULL topic: cover every outline item, 8-12 scenes.")
+    return out
 
 
 SCENE_SYSTEM = """You write Manim Community Edition (v0.19) Python code for ONE scene of an educational video,

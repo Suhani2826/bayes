@@ -89,12 +89,20 @@ def _trim_error(text: str) -> str:
     return "\n".join(lines[-40:])[-3500:]
 
 
-def render_scene(storyboard: dict, index: int, duration: float, work: Path, log) -> Path:
-    """Ask the AI for code, render it, and on failure feed the error back for a fix."""
-    class_name = f"Scene{index + 1}"
+def render_scene(storyboard: dict, index: int, duration: float, work: Path, log,
+                 sid: int | None = None, instruction: str = "") -> Path:
+    """Ask the AI for code, render it, and on failure feed the error back for a fix.
+
+    index: position in the storyboard; sid: the scene's permanent id (names its files);
+    instruction: an optional change request from the user ("make the matrix bigger").
+    """
+    class_name = f"Scene{sid if sid is not None else index + 1}"
     system = (prompts.SCENE_SYSTEM.replace("{class_name}", class_name)
               .replace("{duration:.1f}", f"{duration:.1f}"))
-    code = extract_code(llm.complete(system, prompts.scene_user(storyboard, index), temperature=0.4, code=True))
+    user = prompts.scene_user(storyboard, index)
+    if instruction:
+        user += f"\n\nThe teacher asked for this change to the scene, follow it carefully:\n{instruction}"
+    code = extract_code(llm.complete(system, user, temperature=0.4, code=True))
     last_error = ""
     for attempt in range(1, config.MAX_FIX_ATTEMPTS + 1):
         try:
@@ -147,10 +155,28 @@ def mux(video: Path, audio: Path, out: Path) -> Path:
     return out
 
 
-def concat(parts: list[Path], out: Path) -> Path:
-    """Join all scene clips into one downloadable video."""
+def concat(parts: list[Path], out: Path, subtitles: Path | None = None) -> Path:
+    """Join scene clips into one video, with an optional (switchable) subtitle track."""
     listing = out.with_suffix(".txt")
     listing.write_text("".join(f"file '{p.resolve()}'\n" for p in parts))
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
-                    "-c", "copy", "-movflags", "+faststart", str(out)], check=True)
+    tmp = out.with_name(out.stem + ".tmp.mp4")
+    cmd = ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing)]
+    if subtitles and subtitles.exists():
+        cmd += ["-i", str(subtitles), "-map", "0:v", "-map", "0:a", "-map", "1:0", "-c:v", "copy", "-c:a", "copy",
+                "-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
+    else:
+        cmd += ["-c", "copy"]
+    subprocess.run(cmd + ["-movflags", "+faststart", str(tmp)], check=True)
+    tmp.replace(out)
     return out
+
+
+def thumbnail(video: Path, out: Path) -> Path | None:
+    """A frame from a third of the way in, for the Library."""
+    try:
+        d = media_duration(video)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{d * 0.33:.2f}", "-i", str(video), "-frames:v", "1",
+                        "-vf", "scale=480:-2", "-q:v", "4", str(out)], check=True)
+        return out
+    except (subprocess.CalledProcessError, ValueError):
+        return None

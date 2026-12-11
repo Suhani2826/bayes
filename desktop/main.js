@@ -107,19 +107,21 @@ function showOverlay() {
   bubble?.moveTop(); // keep the bubble clickable above the overlay
 }
 
-// view: "" (just show), "help", "history" (My videos) or "type" (focus the question box)
+// The Studio window. view: live | studio | library | settings | help ("type" focuses a new video,
+// "history" = library). askText makes a video about it straight away.
 function openPlayer(jobId, view = "", askText = "") {
   if (!player || player.isDestroyed()) {
     player = new BrowserWindow({
-      width: 1000, height: 680, minWidth: 640, minHeight: 440, backgroundColor: "#0b0d12",
-      title: "Explainer Buddy", autoHideMenuBar: true, icon: ICON,
+      width: 1240, height: 820, minWidth: 820, minHeight: 560, backgroundColor: "#0b0d12",
+      title: "Explainer Buddy Studio", autoHideMenuBar: true, icon: ICON,
       webPreferences: { preload: path.join(__dirname, "preload.js") },
     });
-    player.loadFile("player.html", { query: { job: jobId || "", view, ask: askText || "" } });
+    player.loadFile("studio.html", { query: { job: jobId || "", view, ask: askText || "" } });
   } else {
     if (jobId) player.webContents.send("show-job", jobId);
     if (view) player.webContents.send("show-view", view);
     if (askText) player.webContents.send("ask-text", askText);
+    if (player.isMinimized()) player.restore();
     player.show();
     player.focus();
   }
@@ -158,12 +160,32 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on("second-instance", (_e, argv) => {
     if (argv.includes("--toggle")) hotkeyPressed();
-    else openPlayer(null, "history"); // clicked the app icon again: show their videos
+    else openPlayer(null, "library"); // clicked the app icon again: show their videos
   });
 }
 
 ipcMain.handle("backend-url", () => BACKEND);
 ipcMain.on("open-player", (_e, jobId, view) => openPlayer(jobId, view));
+// "Ask about my screen" from the Studio: get the Studio out of the way first, so I see what's behind it.
+ipcMain.on("live-ask", (_e, text) => {
+  if (player && !player.isDestroyed()) player.minimize();
+  setTimeout(() => {
+    if (!text) return hotkeyPressed();
+    showOverlay();
+    overlay?.webContents.send("live", { type: "ask", text });
+  }, 450);
+});
+// What the Live Tutor tab shows about screen permissions. Only reads them; granting is up to the user
+// (./enable-screen-features.sh).
+ipcMain.handle("screen-status", () => new Promise((resolve) => {
+  const wayland = process.env.XDG_SESSION_TYPE === "wayland";
+  if (!wayland) return resolve({ wayland, screenshot: true, follow: following });
+  execFile("gdbus", ["call", "--session", "--dest", "org.freedesktop.impl.portal.PermissionStore",
+    "--object-path", "/org/freedesktop/impl/portal/PermissionStore",
+    "--method", "org.freedesktop.impl.portal.PermissionStore.Lookup", "screenshot", "screenshot"], { timeout: 3000 },
+    (err, out) => resolve({ wayland, follow: following,
+                            screenshot: !err && !portalDenied && /'explainer-buddy':\s*\['yes'\]/.test(out || "") }));
+}));
 // ---- Live screen tutor ----
 ipcMain.on("live", (_e, msg) => {
   if (msg.type === "listening" || msg.type === "ask") showOverlay();
@@ -207,8 +229,11 @@ ipcMain.handle("screen-source", async () => {
 
 ipcMain.on("bubble-menu", () => {
   Menu.buildFromTemplate([
-    { label: "Type a question (video)…", click: () => openPlayer(null, "type") },
-    { label: "My videos", click: () => openPlayer(null, "history") },
+    { label: "Open Studio", click: () => openPlayer(null, "studio") },
+    { label: "Make a video…", click: () => openPlayer(null, "type") },
+    { label: "Library", click: () => openPlayer(null, "library") },
+    { label: "Past screen explanations", click: () => openPlayer(null, "live") },
+    { label: "Settings", click: () => openPlayer(null, "settings") },
     { label: "How to use", click: () => openPlayer(null, "help") },
     { label: "Choose which screen I can see", click: () => overlay?.webContents.send("live", { type: "reshare" }) },
     { type: "separator" },
@@ -217,14 +242,15 @@ ipcMain.on("bubble-menu", () => {
 });
 ipcMain.on("quit", () => app.quit());
 
-// "Save video": copy the finished MP4 wherever the student picks (defaults to ~/Videos).
-ipcMain.handle("save-video", async (_e, jobId, title) => {
-  if (!/^[0-9a-f]{6,32}$/.test(jobId || "")) return { ok: false, error: "Bad job id" };
-  const src = path.join(ROOT, "jobs", jobId, "video.mp4");
+// Export: copy a finished video (mp4) or its subtitles (srt) wherever the student picks (defaults to ~/Videos).
+ipcMain.handle("save-file", async (_e, jobId, title, ext) => {
+  if (!/^[0-9a-f]{6,32}$/.test(jobId || "") || !["mp4", "srt"].includes(ext)) return { ok: false, error: "Bad request" };
+  const src = path.join(ROOT, "jobs", jobId, `video.${ext}`);
   if (!fs.existsSync(src)) return { ok: false, error: "The video isn't finished yet." };
   const name = (title || "explainer").replace(/[^\w\- ]+/g, "").trim().slice(0, 60) || "explainer";
-  const opts = { title: "Save video", defaultPath: path.join(app.getPath("videos"), `${name}.mp4`),
-                 filters: [{ name: "Video", extensions: ["mp4"] }] };
+  const opts = { title: ext === "mp4" ? "Export video" : "Export subtitles",
+                 defaultPath: path.join(app.getPath("videos"), `${name}.${ext}`),
+                 filters: [ext === "mp4" ? { name: "Video", extensions: ["mp4"] } : { name: "Subtitles", extensions: ["srt"] }] };
   const win = player && !player.isDestroyed() ? player : null;
   const { canceled, filePath } = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
   if (canceled || !filePath) return { ok: false, canceled: true };

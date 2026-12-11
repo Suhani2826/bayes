@@ -5,3 +5,4 @@ models/
 desktop/node_modules/
 __pycache__/
 logs/
+.vscode/

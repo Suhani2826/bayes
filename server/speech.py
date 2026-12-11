@@ -7,7 +7,6 @@ from pathlib import Path
 from . import config
 
 _whisper = None
-_voice = None
 _lock = threading.Lock()
 
 
@@ -33,19 +32,35 @@ def _decode(audio_path: Path):
     return np.frombuffer(raw, dtype=np.float32).copy()
 
 
-def speak(text: str, out_wav: Path) -> float:
+_voices: dict = {}
+
+
+def installed_voices() -> list[str]:
+    return sorted(p.stem for p in config.PIPER_DIR.glob("*.onnx") if (p.parent / f"{p.name}.json").exists())
+
+
+def speak(text: str, out_wav: Path, voice: str | None = None) -> float:
     """Write narration to out_wav and return its length in seconds."""
-    global _voice
+    name = voice or config.PIPER_VOICE
+    if name not in installed_voices():
+        name = config.PIPER_VOICE
     with _lock:
-        if _voice is None:
+        if name not in _voices:
             from piper import PiperVoice
-            model = config.PIPER_DIR / f"{config.PIPER_VOICE}.onnx"
+            model = config.PIPER_DIR / f"{name}.onnx"
             if not model.exists():
                 raise FileNotFoundError(
                     f"Voice model missing: {model}. Run: .venv/bin/python -m piper.download_voices "
-                    f"--download-dir models/piper {config.PIPER_VOICE}")
-            _voice = PiperVoice.load(str(model))
+                    f"--download-dir models/piper {name}")
+            _voices[name] = PiperVoice.load(str(model))
         with wave.open(str(out_wav), "wb") as wf:
-            _voice.synthesize_wav(text, wf)
+            _voices[name].synthesize_wav(text, wf)
     with wave.open(str(out_wav), "rb") as wf:
         return wf.getnframes() / wf.getframerate()
+
+
+def reset_whisper():
+    """Forget the loaded speech-recognition model (after the model setting changes)."""
+    global _whisper
+    with _lock:
+        _whisper = None

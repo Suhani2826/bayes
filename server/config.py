@@ -31,6 +31,8 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5-coder:7b")
 
 # Who the students are: "auto" (guess from each question), or e.g. "age 10", "high school", "university".
 STUDENT_LEVEL = os.getenv("STUDENT_LEVEL", "auto")
+# Video length: "auto" (the AI decides), "short" (3-5 scenes) or "full" (whole topic, 8-12 scenes)
+LESSON_LENGTH = os.getenv("LESSON_LENGTH", "auto")
 
 # --- Speech ----------------------------------------------------------------
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base.en")  # tiny.en is faster, small.en more accurate
@@ -54,7 +56,8 @@ def refresh():
     load_dotenv(ROOT / ".env", override=True)
     g = globals()
     for name in ("LLM_PROVIDER", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_CODE_MODEL", "GEMINI_BACKUP_MODELS", "GROQ_API_KEY",
-                 "GROQ_MODEL", "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OLLAMA_URL", "OLLAMA_MODEL", "STUDENT_LEVEL"):
+                 "GROQ_MODEL", "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OLLAMA_URL", "OLLAMA_MODEL", "STUDENT_LEVEL",
+                 "LESSON_LENGTH", "PIPER_VOICE", "MANIM_QUALITY", "WHISPER_MODEL"):
         if name in os.environ:
             g[name] = os.environ[name].lower() if name == "LLM_PROVIDER" else os.environ[name]
 

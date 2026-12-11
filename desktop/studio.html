@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; connect-src http://127.0.0.1:* http://localhost:*; media-src http://127.0.0.1:* http://localhost:*; img-src 'self' data: http://127.0.0.1:* http://localhost:*">
+<title>Explainer Buddy Studio</title>
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<nav class="side">
+  <div class="brand"><img src="icon.png" alt=""> <span>Explainer<br>Buddy</span></div>
+  <button class="tab" data-view="live"><span>🖥️</span> Live Tutor</button>
+  <button class="tab" data-view="studio"><span>🎬</span> Video Studio</button>
+  <button class="tab" data-view="library"><span>📚</span> Library</button>
+  <button class="tab" data-view="settings"><span>⚙️</span> Settings</button>
+  <button class="tab" data-view="help"><span>❔</span> Help</button>
+  <div class="grow"></div>
+  <div class="health" id="health"><i></i><span>Connecting…</span></div>
+</nav>
+
+<main>
+  <!-- ============================== LIVE TUTOR ============================== -->
+  <section class="view" id="view-live">
+    <h1>Live Tutor</h1>
+    <p class="lead">I look at your screen, fly my cursor to the parts that matter, circle them, write notes and explain out loud.</p>
+    <div class="hero">
+      <button class="big" id="liveAsk">🎤 Ask about my screen</button>
+      <div class="or">or type</div>
+      <input id="liveText" placeholder="e.g. “what does this graph show?”">
+      <button id="liveSend">Ask</button>
+    </div>
+    <p class="hint">Shortcut anywhere: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd>, or click the blue bubble. This window hides while I look.</p>
+    <div class="perm" id="perm"></div>
+    <h2>Past explanations <span class="count" id="liveCount"></span></h2>
+    <div class="grid" id="liveList"></div>
+  </section>
+
+  <!-- ============================== VIDEO STUDIO ============================== -->
+  <section class="view" id="view-studio">
+    <div class="compose" id="compose">
+      <h1>New video</h1>
+      <div class="prompt">
+        <textarea id="prompt" rows="3" placeholder="What should the video explain? Be specific: “How do you add fractions with different denominators? Use a pizza example.”"></textarea>
+        <button id="dictate" title="Say it instead">🎤</button>
+      </div>
+      <div class="opts">
+        <label>Level <input id="optLevel" list="levels" placeholder="auto"></label>
+        <datalist id="levels"><option>auto</option><option>age 8</option><option>age 12</option><option>high school</option><option>university</option><option>expert</option></datalist>
+        <label>Length <select id="optLength"><option value="auto">Auto</option><option value="short">Short (3–5 scenes)</option><option value="full">Full topic (8–12)</option></select></label>
+        <label>Voice <select id="optVoice"></select></label>
+        <div class="grow"></div>
+        <button id="planBtn" title="See and edit the lesson plan before anything is drawn">📝 Plan first</button>
+        <button class="primary" id="makeBtn">✨ Make video</button>
+      </div>
+    </div>
+
+    <div id="recentWrap"><h2 id="recentHead" class="hidden">Recent videos</h2><div class="grid" id="recentList"></div></div>
+
+    <div class="project hidden" id="project">
+      <div class="phead">
+        <button id="newBtn" title="Start a new video">＋ New</button>
+        <input class="ptitle" id="pTitle" placeholder="Untitled">
+        <span class="chip" id="pStatus"></span>
+        <div class="grow"></div>
+        <button id="exportMp4" disabled>⬇ MP4</button>
+        <button id="exportSrt" disabled>⬇ Subtitles</button>
+      </div>
+      <div class="pq" id="pQuestion"></div>
+
+      <div class="stage" id="stage">
+        <video id="video" playsinline></video>
+        <div class="subtitle" id="subtitle"></div>
+        <div class="cover" id="cover">
+          <svg class="pi" viewBox="0 0 72 72"><circle class="a" cx="36" cy="36" r="30"/><circle class="b" cx="36" cy="36" r="22"/></svg>
+          <div class="msg" id="msg"></div>
+          <div class="sub" id="sub"></div>
+        </div>
+      </div>
+      <div class="bars" id="bars"></div>
+      <div class="pctrl">
+        <button id="playBtn">▶ Play</button>
+        <button id="ccBtn" title="Captions on/off">CC</button>
+        <span class="muted" id="pInfo"></span>
+        <div class="grow"></div>
+        <span class="muted" id="dirtyNote"></span>
+        <button id="saveBtn" class="hidden">Save plan</button>
+        <button class="primary" id="renderBtn">🎬 Draw video</button>
+      </div>
+
+      <details class="plan" id="planInfo"><summary>Lesson plan</summary><div id="planBody"></div></details>
+
+      <h2>Scenes</h2>
+      <ol class="scenes" id="scenes"></ol>
+      <button class="add" id="addScene">＋ Add a scene</button>
+    </div>
+  </section>
+
+  <!-- ============================== LIBRARY ============================== -->
+  <section class="view" id="view-library">
+    <div class="lhead">
+      <h1>Library</h1>
+      <div class="grow"></div>
+      <input id="search" placeholder="Search…">
+      <div class="seg" id="filter">
+        <button data-f="all" class="on">All</button><button data-f="video">Lessons</button><button data-f="screen">Screen</button>
+      </div>
+    </div>
+    <div class="grid" id="libList"></div>
+  </section>
+
+  <!-- ============================== SETTINGS ============================== -->
+  <section class="view" id="view-settings">
+    <h1>Settings</h1>
+    <div class="problems" id="problems"></div>
+    <div class="form">
+      <h2>AI</h2>
+      <label>Provider <select id="sProvider" data-key="LLM_PROVIDER"></select></label>
+      <label>Gemini API key <input id="sGemini" data-key="GEMINI_API_KEY" type="password" placeholder="paste a key from aistudio.google.com/apikey" autocomplete="off"></label>
+      <label>Groq API key <input data-key="GROQ_API_KEY" type="password" placeholder="optional" autocomplete="off"></label>
+      <label>OpenRouter API key <input data-key="OPENROUTER_API_KEY" type="password" placeholder="optional" autocomplete="off"></label>
+      <p class="hint">Keys stay on this computer, in the <code>.env</code> file. Leave a box as it is to keep the saved key.</p>
+
+      <h2>Lessons</h2>
+      <label>Student level <input data-key="STUDENT_LEVEL" list="levels" placeholder="auto"></label>
+      <label>Default length <select data-key="LESSON_LENGTH"></select></label>
+      <label>Picture quality <select data-key="MANIM_QUALITY"></select></label>
+      <p class="hint">Quality: <b>l</b> fastest (480p), <b>m</b> balanced (720p), <b>h</b> sharpest (1080p, slow).</p>
+
+      <h2>Voice</h2>
+      <label>Speech recognition <select data-key="WHISPER_MODEL"></select></label>
+      <p class="hint"><b>tiny.en</b> is fastest, <b>small.en</b> understands best.</p>
+      <div class="voices" id="voices"></div>
+
+      <div class="savebar"><span class="muted" id="sNote"></span><button class="primary" id="sSave">Save settings</button></div>
+
+      <h2>Screen features</h2>
+      <div id="screenStatus" class="perm"></div>
+    </div>
+  </section>
+
+  <!-- ============================== HELP ============================== -->
+  <section class="view help" id="view-help">
+    <h1>How to use Explainer Buddy</h1>
+    <h2>🖥️ Live Tutor: explain what's on my screen</h2>
+    <ol>
+      <li>Open whatever you're stuck on: homework, a PDF, a website, a graph.</li>
+      <li>Click the <b>blue bubble</b> or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> and ask out loud, like <i>"I don't get this step"</i>. I stop listening when you stop talking.</li>
+      <li>My cursor flies to each part, circles or underlines it, and writes notes while I explain. Click the bubble to interrupt.</li>
+    </ol>
+    <p>Every explanation is saved under <b>Live Tutor → Past explanations</b>. Press <b>🎬 Make video</b> on one to turn it into a video you can keep and share.</p>
+    <h2>🎬 Video Studio: animated lessons</h2>
+    <ol>
+      <li>Type or say what the video should explain. Pick a level, length and voice if you like.</li>
+      <li><b>✨ Make video</b> plans and draws everything straight away. <b>📝 Plan first</b> shows you the scenes first.</li>
+      <li>Edit a scene's words (what is said) or picture (what is drawn), move scenes up or down, delete or add scenes, then press <b>🎬 Draw video</b>. Only changed scenes are redrawn.</li>
+      <li>Not happy with one scene? Type what to change under it (“make the labels bigger”, “use a number line”) and press <b>↻ Redo</b>.</li>
+      <li>Export the MP4 and the subtitles file when you're done.</li>
+    </ol>
+    <h2>📚 Library</h2>
+    <p>All your videos, both lessons and screen explanations. Search, rename, export or delete them.</p>
+    <h2>Tips</h2>
+    <ul>
+      <li><b>Be specific:</b> “How do I add fractions with different bottoms?” beats “fractions”.</li>
+      <li><b>Ask for what you want:</b> “…use a pizza example”, “…show a table”, “…explain it like I'm 10”.</li>
+      <li><b>Any subject:</b> maths, science, history, geography, how things work.</li>
+      <li><b>Follow up:</b> from a finished video, plan a new one and it remembers what you just watched.</li>
+    </ul>
+    <h2>If something goes wrong</h2>
+    <ul>
+      <li><b>It didn't hear you:</b> wait for the bubble to turn orange, then speak closer to the microphone.</li>
+      <li><b>“Too busy”:</b> the free AI needs a short rest. Wait a minute and try again.</li>
+      <li><b>A share-your-screen dialog every time:</b> run <code>./enable-screen-features.sh</code> once (see Settings).</li>
+      <li><b>Something looks wrong:</b> everything is drawn fresh by an AI, so mistakes happen. Redo the scene and check important facts with your teacher or textbook.</li>
+    </ul>
+    <p>To quit, right-click the blue bubble and choose <b>Quit</b>.</p>
+  </section>
+</main>
+
+<div class="modal hidden" id="modal"><div class="mcard">
+  <div class="mtitle" id="mTitle"></div>
+  <input id="mInput">
+  <div class="mtext" id="mText"></div>
+  <div class="mbtns"><button id="mCancel">Cancel</button><button class="primary" id="mOk">OK</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script src="recorder.js"></script>
+<script src="studio.js"></script>
+</body>
+</html>

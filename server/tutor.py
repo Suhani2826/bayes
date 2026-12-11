@@ -2,7 +2,9 @@
 import hashlib
 import json
 import threading
+import shutil
 import time
+import uuid
 from collections import deque
 from pathlib import Path
 
@@ -36,7 +38,7 @@ TUTOR_SCHEMA = {
 }
 
 
-def explain(question: str, image: bytes | None, mime: str = "image/jpeg") -> dict:
+def explain(question: str, image: bytes | None, mime: str = "image/jpeg", voice: str = "") -> dict:
     config.refresh()
     with _hist_lock:
         history = list(_history)
@@ -48,11 +50,14 @@ def explain(question: str, image: bytes | None, mime: str = "image/jpeg") -> dic
     result = _parse(raw)
     result["question"] = question
     result["seconds"] = round(time.time() - t, 1)
+    result["id"] = uuid.uuid4().hex[:10]
+    result["created"] = time.time()
+    result["voice"] = voice or config.PIPER_VOICE
     with _hist_lock:
         _history.append({"question": question, "answer": " ".join(s["say"] for s in result["steps"])})
     # Make the first step's voice right away so playback can start the moment the reply arrives.
     if result["steps"]:
-        speak_cached(result["steps"][0]["say"])
+        speak_cached(result["steps"][0]["say"], result["voice"])
     _save(result, image)
     return result
 
@@ -83,22 +88,50 @@ def _parse(raw: str) -> dict:
             "video_topic": (data.get("video_topic") or "").strip(), "steps": steps}
 
 
-def speak_cached(text: str) -> Path:
-    """Narration for one step, cached by its text, so the app can fetch upcoming steps early."""
-    key = hashlib.sha1(f"{config.PIPER_VOICE}|{text}".encode()).hexdigest()[:16]
+def speak_cached(text: str, voice: str = "") -> Path:
+    """Narration for one step, cached by voice + text, so the app can fetch upcoming steps early."""
+    voice = voice or config.PIPER_VOICE
+    key = hashlib.sha1(f"{voice}|{text}".encode()).hexdigest()[:16]
     wav = LIVE_DIR / f"say_{key}.wav"
     if not wav.exists():
         tmp = wav.with_suffix(".tmp.wav")
-        speech.speak(text, tmp)
+        speech.speak(text, tmp, voice)
         tmp.replace(wav)
     return wav
 
 
 def _save(result: dict, image: bytes | None):
-    """Keep the last exchange on disk for debugging (screenshot + what the AI answered)."""
-    try:
-        if image:
-            (LIVE_DIR / "last_screen.jpg").write_bytes(image)
-        (LIVE_DIR / "last_answer.json").write_text(json.dumps(result, indent=2))
-    except OSError:
-        pass
+    """Keep every explanation (screenshot + answer) so it can be revisited or turned into a video."""
+    if result.get("kind") not in ("explain", "video"):
+        return
+    d = LIVE_DIR / result["id"]
+    d.mkdir(parents=True, exist_ok=True)
+    if image:
+        (d / "screen.jpg").write_bytes(image)
+    (d / "answer.json").write_text(json.dumps(result, indent=2))
+
+
+def get(eid: str) -> dict | None:
+    f = LIVE_DIR / eid / "answer.json"
+    if not (eid.isalnum() and f.exists()):
+        return None
+    r = json.loads(f.read_text())
+    r["screen_url"] = f"/media/live/{eid}/screen.jpg" if (LIVE_DIR / eid / "screen.jpg").exists() else None
+    return r
+
+
+def recent(limit: int = 60) -> list[dict]:
+    out = []
+    for f in sorted(LIVE_DIR.glob("*/answer.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]:
+        r = get(f.parent.name)
+        if r:
+            out.append({k: r.get(k) for k in ("id", "title", "question", "created", "screen_url", "kind")}
+                       | {"steps": len(r.get("steps", [])), "transcript": " ".join(s["say"] for s in r.get("steps", []))})
+    return out
+
+
+def delete(eid: str):
+    d = LIVE_DIR / eid
+    if not (eid.isalnum() and d.is_dir()):
+        raise KeyError(eid)
+    shutil.rmtree(d)
