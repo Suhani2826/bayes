@@ -2,7 +2,25 @@
 
 A voice tutor that lives on your screen. Ask about whatever you're looking at (homework, a PDF, a graph,
 a website) and its cursor flies to each part, circles and underlines it and writes notes while it explains
-out loud. For bigger topics it can also make a short animated explainer video, generated on the spot.
+out loud. For bigger topics it can also make animated explainer videos, from a one-minute answer to a
+full lecture in chapters, generated on the spot.
+
+![The buddy explaining a homework problem: its cursor points at each step, underlines it and adds notes](docs/screenshots/screen-explain.png)
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Video Studio playing a lecture, with chapters](docs/screenshots/studio-lecture.png) | ![Editing a lecture's scenes, grouped by chapter](docs/screenshots/studio-scenes.png) |
+| **Video Studio:** a 10-minute lecture on vaccines, made in chapters. The bar under the video shows every scene; gaps mark chapters. | **Edit any scene** (what's said, what's drawn), reorder or remove scenes, or **↻ Redo** one with a change request. |
+| ![Starting a new video](docs/screenshots/studio-new.png) | ![The Library](docs/screenshots/library.png) |
+| **New video:** type or say a topic, then pick level, length (up to a 60-minute lecture) and voice. | **Library:** every lesson and screen explanation, with search, rename, export and delete. |
+| ![Live Tutor tab](docs/screenshots/live-tutor.png) | ![Settings](docs/screenshots/settings.png) |
+| **Live Tutor:** ask about your screen; past explanations are saved and can be turned into videos. | **Settings:** language, level, fact check, sandbox, microphone test, natural voices. |
+
+## At a glance
+
+**Screen mode:**
 
 ```
  student asks (voice) ─▶ Whisper (local) ─┐

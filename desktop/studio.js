@@ -170,7 +170,7 @@ function newVideo() {
     const l = el("label", "fu"); l.id = "followUp";
     const cb = el("input"); cb.type = "checkbox"; cb.checked = true; cb.id = "followUpCb";
     l.append(cb, document.createTextNode(` Follow up on “${followUp.title}”`));
-    l.style.cssText = "flex-direction:row;align-items:center;gap:6px;color:#c9c3bf;font-size:13px";
+    l.style.cssText = "color:#c9c3bf;font-size:13px";
     $("compose").querySelector(".opts").prepend(l);
   }
 }

@@ -198,3 +198,5 @@ video { width: 100%; height: 100%; object-fit: contain; display: block; backgrou
 .voice .lang { color: var(--muted); font-size: 12px; min-width: 70px; }
 .vgroup { color: var(--muted); font-size: 13px; margin: 12px 0 2px; }
 
+.opts input[type=checkbox] { width: auto; margin: 0; }
+.opts label.fu { flex-direction: row; align-items: center; gap: 6px; flex-basis: 100%; }
