@@ -86,15 +86,12 @@
       <div class="pctrl">
         <button id="playBtn">▶ Play</button>
         <button id="ccBtn" title="Captions on/off">CC</button>
-        <button id="quizBtn" class="hidden" title="Check what you learned">📝 Quiz</button>
         <span class="muted" id="pInfo"></span>
         <div class="grow"></div>
         <span class="muted" id="dirtyNote"></span>
         <button id="saveBtn" class="hidden">Save plan</button>
         <button class="primary" id="renderBtn">🎬 Draw video</button>
       </div>
-
-      <div class="quiz hidden" id="quiz"></div>
 
       <details class="plan" id="planInfo"><summary>Lesson plan</summary><div id="planBody"></div></details>
 
@@ -141,7 +138,7 @@
       <label>Picture quality <select data-key="MANIM_QUALITY"></select></label>
       <p class="hint">Quality: <b>l</b> fastest (480p), <b>m</b> balanced (720p), <b>h</b> sharpest (1080p, slow).</p>
       <label>Double-check facts <select data-key="FACT_CHECK"></select></label>
-      <p class="hint">A second AI pass re-checks every number and fact before drawing, and writes a quiz. Adds about 15 seconds.</p>
+      <p class="hint">A second AI pass re-checks every number and fact before drawing. Adds about 15 seconds.</p>
       <label>Safe drawing sandbox <select data-key="SANDBOX"></select></label>
       <p class="hint">The AI writes code to draw each scene. The sandbox runs it with no internet and no access to your files.</p>
 
@@ -180,11 +177,8 @@
       <li>Export the MP4 and the subtitles file when you're done.</li>
     </ol>
     <p>Press <b>✏️ Practice</b> on a past explanation to get a similar problem to try yourself, with a hint and the full solution.</p>
-    <h2>📝 Quizzes</h2>
-    <p>At the end of a lesson I ask 3 quick questions to check you got it. Wrong answers come with an explanation.
-       Your scores show up in the Library, and lessons worth reviewing are listed at the top.</p>
     <h2>📚 Library</h2>
-    <p>All your videos, both lessons and screen explanations, with your progress at the top. Search, rename, export
+    <p>All your videos, both lessons and screen explanations. Search, rename, export
        (plain video, video with captions burned in, or a subtitles file) or delete them.</p>
     <h2>⚙️ Settings worth knowing</h2>
     <ul>

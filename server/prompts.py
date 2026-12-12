@@ -181,7 +181,7 @@ def fix_user(code: str, error: str) -> str:
 # Live screen tutor: point at things on the student's screen while explaining.
 # ---------------------------------------------------------------------------
 CHECK_SYSTEM = """You are a meticulous subject expert and examiner. A teacher wrote the lesson plan below for an
-animated video. Before it is animated, check it and write a short quiz.
+animated video. Before it is animated, check it.
 
 1. Recompute every number, formula, matrix entry, unit, date, name and fact in the worked example and in every
    scene's narration and visual. Fix anything wrong. Make sure each step follows from the previous one.
@@ -191,11 +191,8 @@ animated video. Before it is animated, check it and write a short quiz.
 3. Do not shorten, simplify or restyle the lesson, and keep the same number of scenes in the same order.
    Change only what is needed to make it correct and consistent.
 4. List each correction you made in "corrections" (empty if none).
-5. Write a quiz of 3 multiple-choice questions that test understanding of this lesson (not trivia): 4 choices
-   each, "answer" is the index (0-3) of the correct choice, "why" explains the answer in one or two sentences.
-   Vary which position holds the correct answer.
 
-Return the whole corrected plan in the same JSON shape, plus "corrections" and "quiz"."""
+Return the whole corrected plan in the same JSON shape, plus "corrections"."""
 
 
 def check_user(board: dict) -> str:

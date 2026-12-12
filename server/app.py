@@ -329,12 +329,7 @@ def download_voice(name: str):
     return {"state": "downloading"}
 
 
-# ---------------------------------------------------------------- learning: quizzes, practice, export
-
-@app.post("/jobs/{job_id}/quiz")
-def quiz_result(job_id: str, body: dict = Body(...)):
-    return _http(pipeline.save_quiz_result, job_id, int(body.get("score", 0)), int(body.get("total", 0)))
-
+# ---------------------------------------------------------------- practice, export
 
 PRACTICE_SCHEMA = {"type": "OBJECT", "properties": {
     "problem": {"type": "STRING"}, "hint": {"type": "STRING"},

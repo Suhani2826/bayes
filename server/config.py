@@ -36,7 +36,7 @@ LESSON_LENGTH = os.getenv("LESSON_LENGTH", "auto")
 
 # --- Speech ----------------------------------------------------------------
 LANGUAGE = os.getenv("LANGUAGE_NAME", "English")      # language the buddy speaks and writes in
-FACT_CHECK = os.getenv("FACT_CHECK", "on")            # second AI pass that re-checks numbers and facts, writes the quiz
+FACT_CHECK = os.getenv("FACT_CHECK", "on")            # second AI pass that re-checks numbers and facts before drawing
 SANDBOX = os.getenv("SANDBOX", "on")                  # run AI-written code with no network and a read-only system
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base.en")  # tiny.en is faster, small.en more accurate
 PIPER_VOICE = os.getenv("PIPER_VOICE", "en_US-lessac-medium")

@@ -178,27 +178,12 @@ video { width: 100%; height: 100%; object-fit: contain; display: block; backgrou
 .menu button { text-align: left; border: none; background: none; border-radius: 8px; }
 .menu button:hover { background: #243049; }
 
-/* ---- quiz ---- */
-.quiz { margin-top: 16px; background: linear-gradient(135deg, #1d2238, #141821); border: 1px solid #2d3a5c; border-radius: 16px; padding: 18px 22px; }
-.quiz h3 { margin: 0 0 4px; font-size: 18px; }
-.quiz .qn { color: var(--muted); font-size: 13px; }
-.quiz .qq { font-size: 17px; margin: 10px 0 12px; }
-.quiz .choices { display: grid; gap: 8px; }
-.quiz .choices button { text-align: left; white-space: normal; padding: 10px 14px; }
-.quiz .choices button.right { border-color: var(--green); background: #1f3a24; }
-.quiz .choices button.wrong { border-color: var(--red); background: #3a1d1d; }
-.quiz .why { margin-top: 12px; color: #d3cdc9; }
-.quiz .qbtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-
 /* ---- progress ---- */
 .progress { display: flex; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
 .progress:empty { display: none; }
 .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; min-width: 130px; }
 .stat b { display: block; font-size: 22px; }
 .stat span { color: var(--muted); font-size: 13px; }
-.stat.review { flex: 1; min-width: 260px; }
-.stat.review a { color: var(--blue); cursor: pointer; display: block; font-size: 14px; }
-.score { position: absolute; right: 7px; top: 7px; font-size: 11px; padding: 1px 7px; border-radius: 5px; background: rgba(0,0,0,.75); }
 
 /* ---- mic ---- */
 .mictest { display: flex; gap: 12px; align-items: center; margin: 4px 0 8px 202px; }

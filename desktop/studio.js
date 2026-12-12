@@ -184,7 +184,7 @@ const video = $("video");
 const WORKING = ["listening", "planning", "drawing"];
 const STATUS = {
   listening: ["Listening to your question…", "Turning your voice into words."],
-  checking: ["Double-checking the facts…", "Re-checking every number and writing a quiz for the end."],
+  checking: ["Double-checking the facts…", "Re-checking every number before anything is drawn."],
   planning: ["Planning the lesson…", "Working out what to teach and how to draw it. About 15 seconds."],
   drawing: ["Drawing the animation…", "Each scene is drawn and narrated just for you."],
 };
@@ -252,7 +252,7 @@ $("dictate").onclick = async () => {
 };
 
 function openJob(id) {
-  if (id !== jobId) { stopPlayer(); current = 0; dirty = false; lastJson = ""; $("quiz").classList.add("hidden"); }
+  if (id !== jobId) { stopPlayer(); current = 0; dirty = false; lastJson = ""; }
   jobId = id;
   $("compose").classList.add("hidden");
   $("recentWrap").classList.add("hidden");
@@ -297,7 +297,6 @@ function renderJob() {
   chip.textContent = STATUS_LABEL[st] || st; chip.className = "chip " + st;
   const hasVideo = !!j.video_url;
   $("exportBtn").disabled = !hasVideo || j.busy;
-  $("quizBtn").classList.toggle("hidden", !(j.quiz?.length && j.status === "done"));
   const ready = j.scenes.filter(s => s.status === "ready");
   $("pInfo").textContent = j.scenes.length
     ? `${j.scenes.length} scene${j.scenes.length > 1 ? "s" : ""} · ${ready.length} drawn` + (ready.length ? ` · ${fmtDur(ready.reduce((a, s) => a + (s.duration || 0), 0))}` : "")
@@ -536,58 +535,7 @@ function playScene(i) {
   $("playBtn").textContent = "⏸ Pause";
   renderBars(); renderScenes();
 }
-video.addEventListener("ended", () => {
-  const last = current + 1 >= edit.length;
-  playScene(current + 1);
-  if (last && job?.quiz?.length && job.status === "done" && !job.quiz_score) startQuiz();   // check understanding
-});
-
-// ---- quiz at the end of a lesson ----
-function startQuiz() {
-  const qs = job.quiz, box = $("quiz");
-  let i = 0, score = 0;
-  box.classList.remove("hidden");
-  box.scrollIntoView({ behavior: "smooth", block: "center" });
-  const step = () => {
-    box.innerHTML = "";
-    if (i >= qs.length) {
-      box.appendChild(el("h3", "", `You got ${score} of ${qs.length}! ${score === qs.length ? "🎉" : score ? "👍" : ""}`));
-      box.appendChild(el("p", "why", score === qs.length ? "You've really got this."
-        : "Watch the scenes again, or make a follow-up video about the part that was tricky."));
-      const b = el("div", "qbtns"), again = el("button", "", "Try again"), close = el("button", "", "Close");
-      again.onclick = () => { i = 0; score = 0; step(); };
-      close.onclick = () => box.classList.add("hidden");
-      b.append(again, close); box.appendChild(b);
-      api(`/jobs/${jobId}/quiz`, { method: "POST", body: { score, total: qs.length } })
-        .then(j => { job.quiz_score = j.quiz_score; }).catch(() => {});
-      return;
-    }
-    const q = qs[i];
-    box.append(el("h3", "", "📝 Quick check"), el("div", "qn", `Question ${i + 1} of ${qs.length}`), el("div", "qq", q.question));
-    const ch = el("div", "choices"); box.appendChild(ch);
-    const skip = el("div", "qbtns"), close = el("button", "", "Close");
-    close.onclick = () => box.classList.add("hidden");
-    skip.appendChild(close); box.appendChild(skip);
-    q.choices.forEach((c, k) => {
-      const b = el("button", "", c);
-      b.onclick = () => {
-        if (ch.dataset.done) return;
-        ch.dataset.done = "1";
-        if (k === q.answer) score++;
-        b.classList.add(k === q.answer ? "right" : "wrong");
-        ch.children[q.answer].classList.add("right");
-        box.insertBefore(el("div", "why", (k === q.answer ? "✓ Right! " : "Not quite. ") + q.why), skip);
-        const next = el("button", "primary", i + 1 < qs.length ? "Next →" : "See score");
-        next.onclick = () => { i++; step(); };
-        skip.appendChild(next);
-      };
-      ch.appendChild(b);
-    });
-
-  };
-  step();
-}
-$("quizBtn").onclick = startQuiz;
+video.addEventListener("ended", () => playScene(current + 1));
 
 // Captions: one sentence at a time, timed by word count (same as the exported subtitles).
 let cues = [], ccOn = localStorage.getItem("cc") !== "off";
@@ -637,26 +585,12 @@ function drawLibrary() {
 
 function drawProgress() {
   const box = $("progress"); box.innerHTML = "";
-  if (!libItems.length) return;
-  const stat = (n, label, cls = "") => { const d = el("div", "stat " + cls); d.append(el("b", "", n), el("span", "", label)); return d; };
   const done = libItems.filter(v => v.status === "done");
-  const quizzed = libItems.filter(v => v.quiz_score);
-  const right = quizzed.reduce((a, v) => a + v.quiz_score[0], 0), asked = quizzed.reduce((a, v) => a + v.quiz_score[1], 0);
+  if (!done.length) return;
+  const stat = (n, label) => { const d = el("div", "stat"); d.append(el("b", "", n), el("span", "", label)); return d; };
   const mins = Math.round(done.reduce((a, v) => a + (v.duration || 0), 0) / 60);
   box.append(stat(String(done.length), "videos made"), stat(`${mins} min`, "of lessons"),
-             stat(asked ? `${Math.round(100 * right / asked)}%` : "–", asked ? `quiz score (${quizzed.length} quizzes)` : "take a quiz after a video"));
-  const weak = quizzed.filter(v => v.quiz_score[0] < v.quiz_score[1] * 0.67);
-  const untried = done.filter(v => v.quiz && !v.quiz_score).slice(0, 3);
-  if (weak.length || untried.length) {
-    const r = stat("", "", "review");
-    r.firstChild.textContent = weak.length ? "Worth reviewing" : "Quizzes waiting";
-    for (const v of (weak.length ? weak : untried).slice(0, 4)) {
-      const a = el("a", "", (weak.length ? `↻ ${v.title} (${v.quiz_score[0]}/${v.quiz_score[1]})` : `📝 ${v.title}`));
-      a.onclick = () => openJob(v.id);
-      r.appendChild(a);
-    }
-    box.appendChild(r);
-  }
+             stat(String(done.filter(v => v.kind === "screen").length), "from your screen"));
 }
 
 function libCard(v) {
@@ -665,7 +599,6 @@ function libCard(v) {
     if (v.thumb_url) th.style.backgroundImage = `url("${base + v.thumb_url}")`;
     else th.textContent = v.status === "planned" ? "📝" : v.status === "error" ? "⚠" : "🎬";
     th.appendChild(el("span", "kind", v.kind === "screen" ? "🖥️ Screen" : "🎬 Lesson"));
-    if (v.quiz_score) th.appendChild(el("span", "score", `📝 ${v.quiz_score[0]}/${v.quiz_score[1]}`));
     if (v.duration && v.status === "done") th.appendChild(el("span", "dur", fmtDur(v.duration)));
     th.onclick = () => openJob(v.id);
     c.appendChild(th);

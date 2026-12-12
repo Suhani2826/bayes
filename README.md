@@ -30,9 +30,8 @@ It's a small suite, all in one **Studio** window (plus the floating bubble for q
 | 📚 **Library** | Every video, with thumbnails, search, rename, delete, and export (MP4 + subtitles) |
 | ⚙️ **Settings** | API keys, language, student level, lesson length, picture quality, fact check, sandbox, microphone (with a test), speech model, natural and standard voices (one-click download), screen permission status |
 
-Learning features: every lesson is **fact-checked** by a second AI pass before drawing (numbers in the pictures are
-pinned to the worked example) and ends with a **3-question quiz**; scores and lessons worth reviewing show in the
-Library. **✏️ Practice** on a screen explanation gives a similar problem with a hint and solution. Works in
+Every lesson is **fact-checked** by a second AI pass before drawing (numbers in the pictures are pinned to the
+worked example). **✏️ Practice** on a screen explanation gives a similar problem with a hint and solution. Works in
 **other languages** (Hindi, Spanish, French, German, Italian, Portuguese…).
 
 - **Explains your screen.** Points at the exact symbol, line or chart it's talking about, step by step, and
@@ -121,7 +120,7 @@ Most settings are in the Studio's **⚙️ Settings** tab. They're saved in `.en
 | `LESSON_LENGTH` | `auto`, `short` (3–5 scenes) or `full` (8–12 scenes, the whole topic) |
 | `PIPER_VOICE` | Narrator voice (download more in Settings; `kokoro:af_heart` etc. are the natural voices) |
 | `LANGUAGE_NAME` | Language to speak, write and listen in (default `English`) |
-| `FACT_CHECK` | `on` (default): re-check numbers and facts and write a quiz; `off` starts ~15 s sooner |
+| `FACT_CHECK` | `on` (default): re-check numbers and facts before drawing; `off` starts ~15 s sooner |
 | `SANDBOX` | `on` (default): render AI code with bubblewrap, no network, read-only system |
 | `GEMINI_CODE_MODEL` | Model that plans lessons and writes animation code (default `gemini-3-flash-preview`) |
 | `GEMINI_MODEL` | Faster model used when the main one is busy (default `gemini-3.5-flash-lite`) |
