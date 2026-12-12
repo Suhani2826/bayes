@@ -6,7 +6,7 @@ window.Recorder = class {
 
   async start(onLevel) {
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    this.chunks = [];
+    this.chunks = []; this.peak = 0;
     this.rec = new MediaRecorder(this.stream, { mimeType: "audio/webm;codecs=opus" });
     this.rec.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
     this.rec.start();
@@ -19,6 +19,7 @@ window.Recorder = class {
       if (!this.recording) { ctx.close(); return; }
       an.getByteTimeDomainData(buf);
       let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      this.peak = Math.max(this.peak, peak / 128);
       onLevel && onLevel(peak / 128);
       requestAnimationFrame(tick);
     };
@@ -35,6 +36,9 @@ window.Recorder = class {
     });
   }
 };
+
+// A muted microphone records perfect silence (every sample exactly zero), unlike a quiet room.
+window.MUTED_MIC_TIP = "Your microphone is muted. Unmute it (the mic key on your keyboard, or Settings → Sound → Input), then try again.";
 
 window.askBackend = async function ({ audio, text, previousJobId }) {
   const base = await window.buddy.backendUrl();

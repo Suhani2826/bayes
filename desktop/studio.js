@@ -202,6 +202,7 @@ $("dictate").onclick = async () => {
     b.classList.add("rec"); b.textContent = "■"; b.title = "Done talking";
   } else {
     const audio = await dictation.stop();
+    if (dictation.peak === 0) { b.classList.remove("rec"); b.textContent = "🎤"; b.title = "Say it instead"; toast(MUTED_MIC_TIP, true); return; }
     b.classList.remove("rec"); b.textContent = "…"; b.disabled = true;
     try {
       const fd = new FormData(); fd.append("audio", audio, "dictation.webm");

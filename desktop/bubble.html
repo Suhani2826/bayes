@@ -49,6 +49,7 @@
 
   // Click (or hotkey) once: listen. Click again: send the question; the buddy explains on screen.
   // Clicking while it's talking interrupts it and starts listening again, like a real conversation.
+  const MUTED = "Your mic is muted! Press the mic key to unmute.";
   async function toggle() {
     if (!rec.recording) {
       // Talk naturally: once you've said something, a short pause ends the question (no need to click again).
@@ -60,6 +61,7 @@
           if (now - t0 < 400) { noise = Math.max(noise, level); thresh = Math.max(0.1, noise * 1.8 + 0.04); return; }  // room noise
           if (level > thresh) { heard = true; lastLoud = now; }
           if (!rec.recording || stopping) return;
+          if (now - t0 > 1500 && rec.peak === 0) return autoStop(true, MUTED);   // mic muted: total silence
           if (heard && now - lastLoud > 1300) autoStop();                 // finished talking
           else if (!heard && now - t0 > 8000) autoStop(true);             // said nothing
           else if (now - t0 > 45000) autoStop();                          // very long question
@@ -71,18 +73,24 @@
     } else {
       const audio = await rec.stop();
       orb.classList.remove("rec"); orb.style.boxShadow = "";
+      if (rec.peak === 0) {
+        window.buddy.live({ type: "stop" });
+        tip.textContent = MUTED;
+        setTimeout(() => { if (!rec.recording) tip.textContent = ""; }, 9000);
+        return;
+      }
       window.buddy.live({ type: "ask", audioBuf: await audio.arrayBuffer() });
     }
   }
   let stopping = false;
-  async function autoStop(silent = false) {
+  async function autoStop(silent = false, why = "I didn't hear anything. Click me and try again!") {
     stopping = true;
     if (silent) {
       await rec.stop();
       orb.classList.remove("rec"); orb.style.boxShadow = "";
       window.buddy.live({ type: "stop" });
-      tip.textContent = "I didn't hear anything. Click me and try again!";
-      setTimeout(() => { if (!rec.recording) tip.textContent = ""; }, 4000);
+      tip.textContent = why;
+      setTimeout(() => { if (!rec.recording) tip.textContent = ""; }, why === MUTED ? 9000 : 4000);
     } else {
       await toggle();
     }
