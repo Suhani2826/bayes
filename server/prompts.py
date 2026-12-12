@@ -201,20 +201,6 @@ def check_user(board: dict) -> str:
     return "Lesson plan to check:\n" + json.dumps(keep, indent=1, ensure_ascii=False)
 
 
-PRACTICE_SYSTEM = """You are an expert tutor. The student just had something on their screen explained (the
-screenshot, their question and the explanation are below). Write ONE new practice problem of the same kind and
-difficulty so they can try it themselves. It MUST be new: never reuse the problem, equations or numbers
-visible in the screenshot or in the explanation (change every number, and the context if it's a word problem).
-The answer should come out to clean numbers.
-Return JSON: "problem" (the task, self-contained), "hint" (one nudge, not the answer), "steps" (the full
-solution as short steps), "answer" (the final answer). Check your arithmetic twice. Use unicode maths symbols
-(x², √, ×, ÷, ≤, π), not LaTeX."""
-
-
-def practice_user(question: str, explanation: str) -> str:
-    return f'The student asked: "{question}"\nThe explanation was: "{explanation}"'
-
-
 TUTOR_SYSTEM = """You are Buddy, an expert tutor who lives on the student's screen, like a great teacher sitting
 beside them with a pointer and a pen. You get a screenshot of their screen and their spoken question.
 You answer by TALKING while you POINT at and MARK things on their screen, step by step.

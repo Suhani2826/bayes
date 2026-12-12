@@ -112,10 +112,7 @@ async function loadLive() {
       if (!await modal({ title: "Delete this explanation?", text: it.question, ok: "Delete", danger: true })) return;
       try { await api(`/live/${it.id}`, { method: "DELETE" }); c.remove(); } catch (e) { toast(e.message, true); }
     };
-    const pr = el("button", "", "✏️ Practice");
-    pr.title = "Get a similar problem to try yourself";
-    pr.onclick = () => practice(it, pr);
-    a.append(mk, pr, el("div", "grow"), del);
+    a.append(mk, el("div", "grow"), del);
     c.appendChild(a);
     box.appendChild(c);
   }
@@ -124,39 +121,6 @@ $("liveAsk").onclick = () => window.buddy.liveAsk("");
 const sendLive = () => { const t = $("liveText").value.trim(); if (t) { window.buddy.liveAsk(t); $("liveText").value = ""; } };
 $("liveSend").onclick = sendLive;
 $("liveText").addEventListener("keydown", (e) => { if (e.key === "Enter") sendLive(); });
-
-async function practice(it, btn) {
-  btn.disabled = true; btn.textContent = "Thinking…";
-  try {
-    const p = await api(`/live/${it.id}/practice`, { method: "POST" });
-    showPractice(p);
-  } catch (e) { toast(e.message, true); }
-  btn.disabled = false; btn.textContent = "✏️ Practice";
-}
-function showPractice(p) {
-  const m = $("modal");
-  $("mTitle").textContent = "✏️ Try this one yourself";
-  $("mInput").classList.add("hidden");
-  const t = $("mText"); t.innerHTML = ""; t.className = "mtext practice";
-  t.appendChild(el("div", "pp", p.problem));
-  const hint = el("p", "hidden", "💡 " + p.hint);
-  const sol = el("div", "hidden");
-  const ol = el("ol"); (p.steps || []).forEach(x => ol.appendChild(el("li", "", x)));
-  sol.append(ol, el("div", "ans", "Answer: " + p.answer));
-  t.append(hint, sol);
-  $("mCancel").textContent = "💡 Hint";
-  $("mOk").textContent = "Show solution"; $("mOk").className = "primary";
-  m.classList.remove("hidden");
-  const close = () => { m.classList.add("hidden"); t.className = "mtext"; $("mCancel").textContent = "Cancel"; $("mOk").onclick = $("mCancel").onclick = null; };
-  $("mCancel").onclick = () => {
-    if (hint.classList.contains("hidden")) { hint.classList.remove("hidden"); $("mCancel").textContent = "Close"; }
-    else close();
-  };
-  $("mOk").onclick = () => {
-    if (sol.classList.contains("hidden")) { sol.classList.remove("hidden"); hint.classList.remove("hidden"); $("mOk").textContent = "Done"; $("mCancel").textContent = "Close"; }
-    else close();
-  };
-}
 
 async function loadScreenStatus(box) {
   let s;

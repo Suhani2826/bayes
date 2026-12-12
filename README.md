@@ -31,8 +31,7 @@ It's a small suite, all in one **Studio** window (plus the floating bubble for q
 | ⚙️ **Settings** | API keys, language, student level, lesson length, picture quality, fact check, sandbox, microphone (with a test), speech model, natural and standard voices (one-click download), screen permission status |
 
 Every lesson is **fact-checked** by a second AI pass before drawing (numbers in the pictures are pinned to the
-worked example). **✏️ Practice** on a screen explanation gives a similar problem with a hint and solution. Works in
-**other languages** (Hindi, Spanish, French, German, Italian, Portuguese…).
+worked example). Works in **other languages** (Hindi, Spanish, French, German, Italian, Portuguese…).
 
 - **Explains your screen.** Points at the exact symbol, line or chart it's talking about, step by step, and
   adds the missing steps as handwritten notes. Starts talking about 4–6 seconds after you finish asking.

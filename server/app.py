@@ -329,36 +329,7 @@ def download_voice(name: str):
     return {"state": "downloading"}
 
 
-# ---------------------------------------------------------------- practice, export
-
-PRACTICE_SCHEMA = {"type": "OBJECT", "properties": {
-    "problem": {"type": "STRING"}, "hint": {"type": "STRING"},
-    "steps": {"type": "ARRAY", "items": {"type": "STRING"}}, "answer": {"type": "STRING"}},
-    "required": ["problem", "hint", "steps", "answer"], "propertyOrdering": ["problem", "hint", "steps", "answer"]}
-
-
-@app.post("/live/{eid}/practice")
-def practice(eid: str):
-    """A new problem like the one just explained, with a hint and a worked solution."""
-    import json as _json
-    r = tutor.get(eid)
-    if not r:
-        raise HTTPException(404, "Not found")
-    config.refresh()
-    shot = tutor.LIVE_DIR / eid / "screen.jpg"
-    try:
-        raw = llm.complete(prompts.PRACTICE_SYSTEM + prompts.language_rule(),
-                           prompts.practice_user(r.get("question", ""), " ".join(s["say"] for s in r["steps"])),
-                           json_mode=PRACTICE_SCHEMA if config.LLM_PROVIDER == "gemini" else True,
-                           temperature=0.7, code=True,
-                           images=[("image/jpeg", shot.read_bytes())] if shot.exists() else None)
-        raw = raw.strip()
-        return _json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
-    except llm.LLMError as e:
-        raise HTTPException(503, str(e))
-    except ValueError:
-        raise HTTPException(503, "I couldn't think of a good practice problem. Try again?")
-
+# ---------------------------------------------------------------- export
 
 @app.post("/jobs/{job_id}/export")
 def export(job_id: str, body: dict = Body(default={})):
