@@ -11,7 +11,7 @@ ask()  { local a; read -r -p "$1 [y/N] " a || true; [[ "$a" =~ ^[Yy] ]]; }
 say "Checking system packages"
 need=()
 for pkg in python3-venv python3-dev build-essential pkg-config libcairo2-dev libpango1.0-dev ffmpeg \
-           texlive texlive-latex-extra dvisvgm nodejs npm; do
+           texlive texlive-latex-extra dvisvgm bubblewrap espeak-ng nodejs npm; do
   dpkg -s "$pkg" >/dev/null 2>&1 || need+=("$pkg")
 done
 # Node/npm may come from nvm or nodesource instead of apt

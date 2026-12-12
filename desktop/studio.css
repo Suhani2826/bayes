@@ -171,3 +171,43 @@ video { width: 100%; height: 100%; object-fit: contain; display: block; backgrou
 .toast.on { opacity: 1; transform: translateX(-50%); }
 .toast.err { border-color: var(--red); color: #ffc1bb; }
 #recentWrap { margin-top: 8px; }
+
+/* ---- export menu ---- */
+.menuwrap { position: relative; }
+.menu { position: absolute; right: 0; top: 110%; background: var(--panel2); border: 1px solid #2f3646; border-radius: 12px; padding: 6px; z-index: 5; display: flex; flex-direction: column; min-width: 250px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.menu button { text-align: left; border: none; background: none; border-radius: 8px; }
+.menu button:hover { background: #243049; }
+
+/* ---- quiz ---- */
+.quiz { margin-top: 16px; background: linear-gradient(135deg, #1d2238, #141821); border: 1px solid #2d3a5c; border-radius: 16px; padding: 18px 22px; }
+.quiz h3 { margin: 0 0 4px; font-size: 18px; }
+.quiz .qn { color: var(--muted); font-size: 13px; }
+.quiz .qq { font-size: 17px; margin: 10px 0 12px; }
+.quiz .choices { display: grid; gap: 8px; }
+.quiz .choices button { text-align: left; white-space: normal; padding: 10px 14px; }
+.quiz .choices button.right { border-color: var(--green); background: #1f3a24; }
+.quiz .choices button.wrong { border-color: var(--red); background: #3a1d1d; }
+.quiz .why { margin-top: 12px; color: #d3cdc9; }
+.quiz .qbtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+/* ---- progress ---- */
+.progress { display: flex; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+.progress:empty { display: none; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; min-width: 130px; }
+.stat b { display: block; font-size: 22px; }
+.stat span { color: var(--muted); font-size: 13px; }
+.stat.review { flex: 1; min-width: 260px; }
+.stat.review a { color: var(--blue); cursor: pointer; display: block; font-size: 14px; }
+.score { position: absolute; right: 7px; top: 7px; font-size: 11px; padding: 1px 7px; border-radius: 5px; background: rgba(0,0,0,.75); }
+
+/* ---- mic ---- */
+.mictest { display: flex; gap: 12px; align-items: center; margin: 4px 0 8px 202px; }
+.meter { width: 180px; height: 8px; background: #222836; border-radius: 4px; overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; background: var(--green); transition: width .08s; }
+.voice .lang { color: var(--muted); font-size: 12px; min-width: 70px; }
+.vgroup { color: var(--muted); font-size: 13px; margin: 12px 0 2px; }
+
+/* ---- practice ---- */
+.practice .pp { font-size: 16px; margin: 6px 0 12px; white-space: pre-wrap; }
+.practice ol { padding-left: 20px; color: #d3cdc9; }
+.practice .ans { color: var(--green); font-weight: 600; margin-top: 8px; }

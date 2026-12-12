@@ -28,7 +28,12 @@ It's a small suite, all in one **Studio** window (plus the floating bubble for q
 | 🖥️ **Live Tutor** | Ask about your screen. Every explanation is saved, and **🎬 Make video** turns one into a video: the screenshot, the cursor flying, the marks, notes and voice |
 | 🎬 **Video Studio** | Type or say a topic, pick level / length / voice. **Plan first** to edit the scenes (what's said, what's drawn, order), then draw. **↻ Redo** any scene with a change request like "make the labels bigger" |
 | 📚 **Library** | Every video, with thumbnails, search, rename, delete, and export (MP4 + subtitles) |
-| ⚙️ **Settings** | API keys, student level, lesson length, picture quality, speech model, extra narrator voices (one-click download), screen permission status |
+| ⚙️ **Settings** | API keys, language, student level, lesson length, picture quality, fact check, sandbox, microphone (with a test), speech model, natural and standard voices (one-click download), screen permission status |
+
+Learning features: every lesson is **fact-checked** by a second AI pass before drawing (numbers in the pictures are
+pinned to the worked example) and ends with a **3-question quiz**; scores and lessons worth reviewing show in the
+Library. **✏️ Practice** on a screen explanation gives a similar problem with a hint and solution. Works in
+**other languages** (Hindi, Spanish, French, German, Italian, Portuguese…).
 
 - **Explains your screen.** Points at the exact symbol, line or chart it's talking about, step by step, and
   adds the missing steps as handwritten notes. Starts talking about 4–6 seconds after you finish asking.
@@ -114,7 +119,10 @@ Most settings are in the Studio's **⚙️ Settings** tab. They're saved in `.en
 | `GEMINI_API_KEY` | Your free key from Google AI Studio |
 | `STUDENT_LEVEL` | `auto` (judged from each question), or e.g. `age 10`, `high school`, `university` |
 | `LESSON_LENGTH` | `auto`, `short` (3–5 scenes) or `full` (8–12 scenes, the whole topic) |
-| `PIPER_VOICE` | Narrator voice (download more in Settings) |
+| `PIPER_VOICE` | Narrator voice (download more in Settings; `kokoro:af_heart` etc. are the natural voices) |
+| `LANGUAGE_NAME` | Language to speak, write and listen in (default `English`) |
+| `FACT_CHECK` | `on` (default): re-check numbers and facts and write a quiz; `off` starts ~15 s sooner |
+| `SANDBOX` | `on` (default): render AI code with bubblewrap, no network, read-only system |
 | `GEMINI_CODE_MODEL` | Model that plans lessons and writes animation code (default `gemini-3-flash-preview`) |
 | `GEMINI_MODEL` | Faster model used when the main one is busy (default `gemini-3.5-flash-lite`) |
 | `GEMINI_BACKUP_MODELS` | More models to switch to when the free tier is busy (each has its own quota) |
@@ -149,6 +157,8 @@ If a scene's code fails three times, that scene becomes a simple text slide so t
 
 ## For developers
 
+- Tests: `.venv/bin/pip install pytest httpx && .venv/bin/python -m pytest -q` (also run on GitHub for every push).
+
 - Run from a terminal to see the live log: `cd desktop && npm start`.
   From the app menu, logs go to `logs/app.log` and `logs/server.log`.
 - Screen explanations are saved in `jobs/live/<id>/` (`screen.jpg` + `answer.json`).
@@ -165,7 +175,9 @@ If a scene's code fails three times, that scene becomes a simple text slide so t
 
 The AI writes Python code that runs on your computer. Before anything runs, `render.py` blocks imports
 other than manim/numpy/math, file access, `eval`/`exec` and similar, and each render has a time limit.
-That's a guard rail, not a full sandbox: keep the server on `127.0.0.1` and don't expose it to the internet.
+Then it runs inside a **bubblewrap sandbox** (`sudo apt install bubblewrap` if it's missing): no network,
+the system and this app are read-only, and it can only write to its own scene folder. Keep the server on
+`127.0.0.1` and don't expose it to the internet.
 
 ## Known limitations
 

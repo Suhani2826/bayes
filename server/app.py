@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import config, llm, pipeline, screen_video, speech, tutor
+from . import config, llm, pipeline, prompts, screen_video, speech, tutor
 
 app = FastAPI(title="Explainer Buddy")
 # Only the desktop app's own pages (loaded from files, so their origin is "null") may call this server.
@@ -219,6 +219,9 @@ SETTINGS = {  # .env key -> allowed values (None = free text)
     "PIPER_VOICE": None,
     "MANIM_QUALITY": ["l", "m", "h"],
     "WHISPER_MODEL": ["tiny.en", "base.en", "small.en"],
+    "LANGUAGE_NAME": None,  # e.g. English, Hindi, Spanish
+    "FACT_CHECK": ["on", "off"],
+    "SANDBOX": ["on", "off"],
 }
 SECRETS = {"GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"}
 
@@ -228,7 +231,7 @@ def get_settings():
     config.refresh()
     out = {}
     for k in SETTINGS:
-        v = getattr(config, k, "")
+        v = getattr(config, "LANGUAGE" if k == "LANGUAGE_NAME" else k, "")
         out[k] = ("•" * 8 + v[-4:]) if (k in SECRETS and v) else v
     return {"values": out, "choices": {k: v for k, v in SETTINGS.items() if v}}
 
@@ -237,7 +240,7 @@ def get_settings():
 def put_settings(body: dict = Body(...)):
     env = config.ROOT / ".env"
     env.touch(mode=0o600, exist_ok=True)
-    old_whisper = config.WHISPER_MODEL
+    old_whisper = speech.whisper_model()
     for k, v in body.items():
         if k not in SETTINGS or not isinstance(v, str):
             continue
@@ -252,56 +255,133 @@ def put_settings(body: dict = Body(...)):
             raise HTTPException(400, f"Bad value for {k}")
         set_key(str(env), k, v, quote_mode="never")
     config.refresh()
-    if config.WHISPER_MODEL != old_whisper:
+    if speech.whisper_model() != old_whisper:
         speech.reset_whisper()
     return get_settings()
 
 
 # ---------------------------------------------------------------- voices
 
-VOICES = {  # name -> (description, path on the piper-voices repo)
-    "en_US-lessac-medium": ("US English, clear (default)", "en/en_US/lessac/medium"),
-    "en_US-amy-medium": ("US English, warm", "en/en_US/amy/medium"),
-    "en_US-ryan-medium": ("US English, deeper", "en/en_US/ryan/medium"),
-    "en_US-hfc_female-medium": ("US English, bright", "en/en_US/hfc_female/medium"),
-    "en_GB-alan-medium": ("British English", "en/en_GB/alan/medium"),
-    "en_GB-alba-medium": ("Scottish English", "en/en_GB/alba/medium"),
+VOICES = {  # name -> (description, language, path on the piper-voices repo)
+    "en_US-lessac-medium": ("US English, clear (default)", "English", "en/en_US/lessac/medium"),
+    "en_US-amy-medium": ("US English, warm", "English", "en/en_US/amy/medium"),
+    "en_US-ryan-medium": ("US English, deeper", "English", "en/en_US/ryan/medium"),
+    "en_US-hfc_female-medium": ("US English, bright", "English", "en/en_US/hfc_female/medium"),
+    "en_GB-alan-medium": ("British English", "English", "en/en_GB/alan/medium"),
+    "en_GB-alba-medium": ("Scottish English", "English", "en/en_GB/alba/medium"),
+    "hi_IN-pratham-medium": ("Hindi", "Hindi", "hi/hi_IN/pratham/medium"),
+    "hi_IN-priyamvada-medium": ("Hindi, female", "Hindi", "hi/hi_IN/priyamvada/medium"),
+    "es_ES-davefx-medium": ("Spanish", "Spanish", "es/es_ES/davefx/medium"),
+    "fr_FR-siwis-medium": ("French", "French", "fr/fr_FR/siwis/medium"),
+    "de_DE-thorsten-medium": ("German", "German", "de/de_DE/thorsten/medium"),
 }
+KOKORO = {  # natural voices: one download (about 120 MB) gives all of them
+    "af_heart": ("Natural US English, warm", "English"), "af_bella": ("Natural US English, bright", "English"),
+    "am_michael": ("Natural US English, calm male", "English"), "am_fenrir": ("Natural US English, deep male", "English"),
+    "bf_emma": ("Natural British English", "English"), "bm_george": ("Natural British English, male", "English"),
+    "ef_dora": ("Natural Spanish", "Spanish"), "ff_siwis": ("Natural French", "French"),
+    "hf_alpha": ("Natural Hindi", "Hindi"), "hm_omega": ("Natural Hindi, male", "Hindi"),
+    "if_sara": ("Natural Italian", "Italian"), "pf_dora": ("Natural Portuguese", "Portuguese"),
+}
+KOKORO_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
 _downloading: dict[str, str] = {}  # name -> "downloading" | error text
 
 
 @app.get("/voices")
 def voices():
     have = set(speech.installed_voices())
-    names = list(VOICES) + sorted(have - set(VOICES))
-    return [{"name": n, "label": VOICES.get(n, (n, ""))[0], "installed": n in have,
-             "state": _downloading.get(n, ""), "current": n == config.PIPER_VOICE} for n in names]
+    kok = speech.kokoro_installed()
+    out = [{"name": "kokoro:" + n, "label": lab, "language": lang, "engine": "kokoro", "installed": kok,
+            "state": _downloading.get("kokoro", ""), "current": "kokoro:" + n == config.PIPER_VOICE}
+           for n, (lab, lang) in KOKORO.items()]
+    out += [{"name": n, "label": lab, "language": lang, "engine": "piper", "installed": n in have,
+             "state": _downloading.get(n, ""), "current": n == config.PIPER_VOICE}
+            for n, (lab, lang, _) in VOICES.items()]
+    return out
+
+
+def _fetch(key: str, files: list[tuple[str, Path]]):
+    try:
+        for url, dest in files:  # the last file marks the voice as installed, so it goes last
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            part = dest.with_name(dest.name + ".part")
+            subprocess.run(["curl", "-fsSL", "--retry", "5", "-C", "-", "-o", str(part), url], check=True, timeout=1800)
+            part.replace(dest)
+        _downloading.pop(key, None)
+    except Exception as e:
+        _downloading[key] = f"Download failed: {e}"
 
 
 @app.post("/voices/{name}/download")
 def download_voice(name: str):
-    if name not in VOICES:
+    if name.startswith("kokoro:"):
+        key = "kokoro"
+        files = [(KOKORO_URL + f, speech.KOKORO_DIR / f) for f in speech.KOKORO_FILES]
+    elif name in VOICES:
+        key = name
+        base = f"https://huggingface.co/rhasspy/piper-voices/resolve/main/{VOICES[name][2]}/{name}"
+        files = [(base + ext, config.PIPER_DIR / f"{name}{ext}") for ext in (".onnx", ".onnx.json")]
+    else:
         raise HTTPException(404, "Unknown voice")
-    if _downloading.get(name) == "downloading":
-        return {"state": "downloading"}
-    _downloading[name] = "downloading"
-
-    def fetch():
-        base = f"https://huggingface.co/rhasspy/piper-voices/resolve/main/{VOICES[name][1]}/{name}"
-        d = config.PIPER_DIR
-        d.mkdir(parents=True, exist_ok=True)
-        try:
-            for ext in (".onnx", ".onnx.json"):  # model first: the .json marks the voice as installed
-                part = d / f"{name}{ext}.part"
-                subprocess.run(["curl", "-fsSL", "--retry", "5", "-C", "-", "-o", str(part), base + ext],
-                               check=True, timeout=900)
-                part.replace(d / f"{name}{ext}")
-            _downloading.pop(name, None)
-        except Exception as e:
-            _downloading[name] = f"Download failed: {e}"
-
-    threading.Thread(target=fetch, daemon=True).start()
+    if _downloading.get(key) != "downloading":
+        _downloading[key] = "downloading"
+        threading.Thread(target=_fetch, args=(key, files), daemon=True).start()
     return {"state": "downloading"}
+
+
+# ---------------------------------------------------------------- learning: quizzes, practice, export
+
+@app.post("/jobs/{job_id}/quiz")
+def quiz_result(job_id: str, body: dict = Body(...)):
+    return _http(pipeline.save_quiz_result, job_id, int(body.get("score", 0)), int(body.get("total", 0)))
+
+
+PRACTICE_SCHEMA = {"type": "OBJECT", "properties": {
+    "problem": {"type": "STRING"}, "hint": {"type": "STRING"},
+    "steps": {"type": "ARRAY", "items": {"type": "STRING"}}, "answer": {"type": "STRING"}},
+    "required": ["problem", "hint", "steps", "answer"], "propertyOrdering": ["problem", "hint", "steps", "answer"]}
+
+
+@app.post("/live/{eid}/practice")
+def practice(eid: str):
+    """A new problem like the one just explained, with a hint and a worked solution."""
+    import json as _json
+    r = tutor.get(eid)
+    if not r:
+        raise HTTPException(404, "Not found")
+    config.refresh()
+    shot = tutor.LIVE_DIR / eid / "screen.jpg"
+    try:
+        raw = llm.complete(prompts.PRACTICE_SYSTEM + prompts.language_rule(),
+                           prompts.practice_user(r.get("question", ""), " ".join(s["say"] for s in r["steps"])),
+                           json_mode=PRACTICE_SCHEMA if config.LLM_PROVIDER == "gemini" else True,
+                           temperature=0.7, code=True,
+                           images=[("image/jpeg", shot.read_bytes())] if shot.exists() else None)
+        raw = raw.strip()
+        return _json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
+    except llm.LLMError as e:
+        raise HTTPException(503, str(e))
+    except ValueError:
+        raise HTTPException(503, "I couldn't think of a good practice problem. Try again?")
+
+
+@app.post("/jobs/{job_id}/export")
+def export(job_id: str, body: dict = Body(default={})):
+    """Make the file to export: the plain video, or one with the captions burned into the picture."""
+    j = pipeline.get(job_id)
+    if not j or not j.get("video_url"):
+        raise HTTPException(404, "The video isn't finished yet.")
+    work = config.JOBS_DIR / job_id
+    if not (body or {}).get("captions"):
+        return {"file": "video.mp4"}
+    out, srt = work / "video_captioned.mp4", work / "video.srt"
+    if not out.exists() or out.stat().st_mtime < (work / "video.mp4").stat().st_mtime:
+        style = "FontName=Sans,FontSize=20,PrimaryColour=&H00FFFFFF,BackColour=&H99000000,BorderStyle=4,Outline=0,MarginV=18"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(work / "video.mp4"),
+                        "-vf", f"subtitles=video.srt:force_style='{style}'", "-c:v", "libx264", "-preset", "veryfast",
+                        "-c:a", "copy", "-sn", "-movflags", "+faststart", str(out)],
+                       cwd=work, check=True, timeout=900)
+    return {"file": out.name}
 
 
 if __name__ == "__main__":

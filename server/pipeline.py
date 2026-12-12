@@ -126,7 +126,8 @@ def library() -> list[dict]:
         out.append({"id": j["id"], "kind": j.get("kind", "video"), "title": j.get("title") or "Untitled",
                     "question": j.get("question", ""), "status": j.get("status"), "created": j.get("created"),
                     "updated": j.get("updated"), "video_url": j.get("video_url"), "thumb_url": j.get("thumb_url"),
-                    "srt_url": j.get("srt_url"), "duration": round(sum(s.get("duration") or 0 for s in j["scenes"]))})
+                    "srt_url": j.get("srt_url"), "quiz": len(j.get("quiz") or []), "quiz_score": j.get("quiz_score"),
+                    "duration": round(sum(s.get("duration") or 0 for s in j["scenes"]))})
     return out
 
 
@@ -170,6 +171,9 @@ def _plan_then_maybe_render(job: dict, audio_path: Path | None, auto: bool):
             _update(job, question=question, status="planning")
         _log(job, f"question: {job['question']}")
         board = _make_storyboard(job)
+        if board["kind"] == "lesson" and config.FACT_CHECK.lower() not in ("off", "0", "no"):
+            _update(job, stage="checking")
+            board = _check_storyboard(job, board)
         if board["kind"] == "chat":
             wav = work / "reply.wav"
             speech.speak(board["reply"], wav, job.get("voice"))
@@ -180,8 +184,10 @@ def _plan_then_maybe_render(job: dict, audio_path: Path | None, auto: bool):
             scenes.append({"sid": job["next_sid"], "narration": s["narration"], "visual": s["visual"],
                            "status": "draft", "url": None, "duration": None})
             job["next_sid"] += 1
-        plan = {k: board.get(k) for k in ("level", "outline", "key_ideas", "worked_example", "misconception")}
-        _update(job, title=board["title"], scenes=scenes, plan=plan, status="planned")
+        plan = {k: board.get(k) for k in ("level", "outline", "key_ideas", "worked_example", "misconception",
+                                          "corrections")}
+        _update(job, title=board["title"], scenes=scenes, plan=plan, status="planned", stage="",
+                quiz=board.get("quiz") or [])
         (work / "storyboard.json").write_text(json.dumps(board, indent=2))
     except llm.LLMError as e:
         _update(job, status="error", error=str(e))
@@ -395,6 +401,54 @@ def _make_storyboard(job: dict, tries: int = 3) -> dict:
             _log(job, f"storyboard attempt {attempt} unusable: {e}")
             if attempt == tries:
                 raise llm.LLMError("The AI couldn't plan this lesson. Try asking again, maybe in simpler words.")
+
+
+QUIZ_ITEM = {"type": "OBJECT", "properties": {
+    "question": {"type": "STRING"}, "choices": {"type": "ARRAY", "items": {"type": "STRING"}},
+    "answer": {"type": "INTEGER"}, "why": {"type": "STRING"}}, "required": ["question", "choices", "answer", "why"]}
+CHECK_SCHEMA = {**STORYBOARD_SCHEMA, "properties": {
+    **STORYBOARD_SCHEMA["properties"],
+    "corrections": {"type": "ARRAY", "items": {"type": "STRING"}},
+    "quiz": {"type": "ARRAY", "items": QUIZ_ITEM}},
+    "required": ["title", "scenes", "corrections", "quiz"],
+    "propertyOrdering": ["title", "level", "outline", "key_ideas", "worked_example", "misconception", "scenes",
+                         "corrections", "quiz"]}
+
+
+def _check_storyboard(job: dict, board: dict) -> dict:
+    """Second pass: re-check every number and fact, pin the visuals to the same numbers, write a quiz.
+
+    If the check itself fails, the original plan is used (a slower start shouldn't become no video).
+    """
+    try:
+        raw = llm.complete(prompts.CHECK_SYSTEM + prompts.language_rule(), prompts.check_user(board),
+                           temperature=0.2, code=True,
+                           json_mode=CHECK_SCHEMA if config.LLM_PROVIDER == "gemini" else True)
+        raw = raw.strip()
+        data = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
+        scenes = [s for s in data.get("scenes", []) if s.get("narration") and s.get("visual")]
+        if len(scenes) < max(1, len(board["scenes"]) - 1):
+            raise ValueError("checker dropped scenes")
+        fixed = {**board, "scenes": scenes[:12]}
+        for k in ("title", "level", "outline", "key_ideas", "worked_example", "misconception"):
+            if data.get(k):
+                fixed[k] = data[k]
+        fixed["corrections"] = [c for c in data.get("corrections", []) if c.strip()][:10]
+        fixed["quiz"] = [q for q in data.get("quiz", [])
+                         if len(q.get("choices", [])) >= 2 and 0 <= int(q.get("answer", -1)) < len(q["choices"])][:5]
+        _log(job, f"fact check: {len(fixed['corrections'])} corrections, {len(fixed['quiz'])} quiz questions")
+        return fixed
+    except (llm.LLMError, ValueError, TypeError, KeyError) as e:
+        _log(job, f"fact check skipped: {e}")
+        return board
+
+
+def save_quiz_result(job_id: str, score: int, total: int) -> dict:
+    job = _load(job_id)
+    if not job:
+        raise KeyError(job_id)
+    _update(job, quiz_score=[int(score), int(total)], quiz_time=time.time())
+    return get(job_id)
 
 
 def _parse_storyboard(raw: str) -> dict:

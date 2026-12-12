@@ -162,9 +162,9 @@ def render_explanation(eid: str, work: Path, voice: str = "") -> tuple[Path, Pat
 
     media = work / "media"
     env = {**os.environ, "SCREEN_VIDEO_DATA": str(work / "screen_video.json")}
-    proc = subprocess.run([sys.executable, "-m", "manim", "render", f"-q{config.MANIM_QUALITY}", "--disable_caching",
-                           "--progress_bar", "none", "--media_dir", str(media), "-o", "ScreenExplain",
-                           str(work / "screen_scene.py"), "ScreenExplain"],
+    proc = subprocess.run(render.sandboxed([sys.executable, "-m", "manim", "render", f"-q{config.MANIM_QUALITY}",
+                           "--disable_caching", "--progress_bar", "none", "--media_dir", str(media), "-o",
+                           "ScreenExplain", str(work / "screen_scene.py"), "ScreenExplain"], work),
                           cwd=work, env=env, capture_output=True, text=True, timeout=600)
     if proc.returncode != 0:
         raise RuntimeError("Rendering the screen video failed:\n" + (proc.stderr or proc.stdout)[-1500:])

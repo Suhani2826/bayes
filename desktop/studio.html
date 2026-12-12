@@ -62,8 +62,14 @@
         <input class="ptitle" id="pTitle" placeholder="Untitled">
         <span class="chip" id="pStatus"></span>
         <div class="grow"></div>
-        <button id="exportMp4" disabled>⬇ MP4</button>
-        <button id="exportSrt" disabled>⬇ Subtitles</button>
+        <div class="menuwrap">
+          <button id="exportBtn" disabled>⬇ Export ▾</button>
+          <div class="menu hidden" id="exportMenu">
+            <button data-ext="mp4">Video (MP4)</button>
+            <button data-ext="mp4c">Video with captions burned in</button>
+            <button data-ext="srt">Subtitles file (SRT)</button>
+          </div>
+        </div>
       </div>
       <div class="pq" id="pQuestion"></div>
 
@@ -80,12 +86,15 @@
       <div class="pctrl">
         <button id="playBtn">▶ Play</button>
         <button id="ccBtn" title="Captions on/off">CC</button>
+        <button id="quizBtn" class="hidden" title="Check what you learned">📝 Quiz</button>
         <span class="muted" id="pInfo"></span>
         <div class="grow"></div>
         <span class="muted" id="dirtyNote"></span>
         <button id="saveBtn" class="hidden">Save plan</button>
         <button class="primary" id="renderBtn">🎬 Draw video</button>
       </div>
+
+      <div class="quiz hidden" id="quiz"></div>
 
       <details class="plan" id="planInfo"><summary>Lesson plan</summary><div id="planBody"></div></details>
 
@@ -105,6 +114,7 @@
         <button data-f="all" class="on">All</button><button data-f="video">Lessons</button><button data-f="screen">Screen</button>
       </div>
     </div>
+    <div class="progress" id="progress"></div>
     <div class="grid" id="libList"></div>
   </section>
 
@@ -120,11 +130,24 @@
       <label>OpenRouter API key <input data-key="OPENROUTER_API_KEY" type="password" placeholder="optional" autocomplete="off"></label>
       <p class="hint">Keys stay on this computer, in the <code>.env</code> file. Leave a box as it is to keep the saved key.</p>
 
+      <h2>Language</h2>
+      <label>Language <input data-key="LANGUAGE_NAME" list="langs" placeholder="English"></label>
+      <datalist id="langs"><option>English</option><option>Hindi</option><option>Spanish</option><option>French</option><option>German</option><option>Italian</option><option>Portuguese</option></datalist>
+      <p class="hint">I speak, write and listen in this language. Pick a voice for it below.</p>
+
       <h2>Lessons</h2>
       <label>Student level <input data-key="STUDENT_LEVEL" list="levels" placeholder="auto"></label>
       <label>Default length <select data-key="LESSON_LENGTH"></select></label>
       <label>Picture quality <select data-key="MANIM_QUALITY"></select></label>
       <p class="hint">Quality: <b>l</b> fastest (480p), <b>m</b> balanced (720p), <b>h</b> sharpest (1080p, slow).</p>
+      <label>Double-check facts <select data-key="FACT_CHECK"></select></label>
+      <p class="hint">A second AI pass re-checks every number and fact before drawing, and writes a quiz. Adds about 15 seconds.</p>
+      <label>Safe drawing sandbox <select data-key="SANDBOX"></select></label>
+      <p class="hint">The AI writes code to draw each scene. The sandbox runs it with no internet and no access to your files.</p>
+
+      <h2>Microphone</h2>
+      <label>Microphone <select id="micSel"></select></label>
+      <div class="mictest"><button id="micTest">🎤 Test</button><div class="meter"><i id="micLevel"></i></div><span class="muted" id="micNote"></span></div>
 
       <h2>Voice</h2>
       <label>Speech recognition <select data-key="WHISPER_MODEL"></select></label>
@@ -156,8 +179,20 @@
       <li>Not happy with one scene? Type what to change under it (“make the labels bigger”, “use a number line”) and press <b>↻ Redo</b>.</li>
       <li>Export the MP4 and the subtitles file when you're done.</li>
     </ol>
+    <p>Press <b>✏️ Practice</b> on a past explanation to get a similar problem to try yourself, with a hint and the full solution.</p>
+    <h2>📝 Quizzes</h2>
+    <p>At the end of a lesson I ask 3 quick questions to check you got it. Wrong answers come with an explanation.
+       Your scores show up in the Library, and lessons worth reviewing are listed at the top.</p>
     <h2>📚 Library</h2>
-    <p>All your videos, both lessons and screen explanations. Search, rename, export or delete them.</p>
+    <p>All your videos, both lessons and screen explanations, with your progress at the top. Search, rename, export
+       (plain video, video with captions burned in, or a subtitles file) or delete them.</p>
+    <h2>⚙️ Settings worth knowing</h2>
+    <ul>
+      <li><b>Language:</b> I can talk and write in Hindi, Spanish, French, German and more. Pick a voice in that language too.</li>
+      <li><b>Natural voices:</b> one download gives you voices that sound much more human.</li>
+      <li><b>Microphone:</b> pick which mic to use and press <b>🎤 Test</b> to check I can hear you.</li>
+      <li><b>Double-check facts:</b> a second check of every number before drawing. Leave it on.</li>
+    </ul>
     <h2>Tips</h2>
     <ul>
       <li><b>Be specific:</b> “How do I add fractions with different bottoms?” beats “fractions”.</li>

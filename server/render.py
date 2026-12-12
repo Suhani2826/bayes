@@ -2,6 +2,7 @@
 import ast
 import os
 import re
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -57,6 +58,39 @@ def check_code(code: str, class_name: str) -> str | None:
     return None
 
 
+_bwrap_ok: bool | None = None
+
+
+def sandboxed(cmd: list[str], work: Path) -> list[str]:
+    """Wrap a render command in bubblewrap: no network, read-only system, writable only in its own folder.
+
+    The AST check stops the obvious; this stops what it misses. Falls back to the plain command when
+    bubblewrap isn't installed or not allowed (SANDBOX=off turns it off).
+    """
+    global _bwrap_ok
+    if config.SANDBOX.lower() in ("off", "0", "no") or not shutil.which("bwrap"):
+        return cmd
+    base = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
+            "--tmpfs", str(Path.home()), "--ro-bind", str(config.ROOT), str(config.ROOT),
+            "--bind", str(work), str(work), "--unshare-all", "--die-with-parent", "--new-session"]
+    if _bwrap_ok is None:
+        try:
+            _bwrap_ok = subprocess.run(base + ["true"], capture_output=True, timeout=10).returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            _bwrap_ok = False
+        if not _bwrap_ok:
+            print("[render] bubblewrap sandbox not available, rendering without it")
+    if not _bwrap_ok:
+        return cmd
+    # A venv's python must stay visible even if it lives under $HOME (hidden by the tmpfs above).
+    exe = Path(sys.executable)
+    extra = []
+    for p in {exe.parent.parent, Path(sys.prefix), Path(sys.base_prefix)}:
+        if str(p).startswith(str(Path.home())) and not str(p).startswith(str(config.ROOT)):
+            extra += ["--ro-bind", str(p), str(p)]
+    return base + extra + ["--setenv", "HOME", "/tmp"] + cmd
+
+
 def run_manim(code: str, class_name: str, work: Path, strict_layout: bool = True) -> Path:
     """Render one scene. Returns the mp4 path or raises RenderFailed with the error text."""
     problem = check_code(code, class_name)
@@ -70,7 +104,8 @@ def run_manim(code: str, class_name: str, work: Path, strict_layout: bool = True
     cmd = [sys.executable, "-m", "manim", "render", f"-q{config.MANIM_QUALITY}", "--disable_caching",
            "--progress_bar", "none", "--media_dir", str(media), "-o", class_name, str(src), class_name]
     try:
-        proc = subprocess.run(cmd, cwd=work, env=env, capture_output=True, text=True, timeout=config.MANIM_TIMEOUT)
+        proc = subprocess.run(sandboxed(cmd, work), cwd=work, env=env, capture_output=True, text=True,
+                              timeout=config.MANIM_TIMEOUT)
     except subprocess.TimeoutExpired:
         raise RenderFailed(f"Render took longer than {config.MANIM_TIMEOUT}s. Make the scene simpler "
                            "(fewer objects, no per-frame updaters on many objects).")
@@ -99,6 +134,9 @@ def render_scene(storyboard: dict, index: int, duration: float, work: Path, log,
     class_name = f"Scene{sid if sid is not None else index + 1}"
     system = (prompts.SCENE_SYSTEM.replace("{class_name}", class_name)
               .replace("{duration:.1f}", f"{duration:.1f}"))
+    if not config.english():
+        system += (prompts.language_rule() + " LaTeX (Tex/MathTex) cannot show non-Latin letters: put words in "
+                   "Text(...) and keep only the maths in MathTex.")
     user = prompts.scene_user(storyboard, index)
     if instruction:
         user += f"\n\nThe teacher asked for this change to the scene, follow it carefully:\n{instruction}"

@@ -112,7 +112,10 @@ async function loadLive() {
       if (!await modal({ title: "Delete this explanation?", text: it.question, ok: "Delete", danger: true })) return;
       try { await api(`/live/${it.id}`, { method: "DELETE" }); c.remove(); } catch (e) { toast(e.message, true); }
     };
-    a.append(mk, el("div", "grow"), del);
+    const pr = el("button", "", "✏️ Practice");
+    pr.title = "Get a similar problem to try yourself";
+    pr.onclick = () => practice(it, pr);
+    a.append(mk, pr, el("div", "grow"), del);
     c.appendChild(a);
     box.appendChild(c);
   }
@@ -121,6 +124,39 @@ $("liveAsk").onclick = () => window.buddy.liveAsk("");
 const sendLive = () => { const t = $("liveText").value.trim(); if (t) { window.buddy.liveAsk(t); $("liveText").value = ""; } };
 $("liveSend").onclick = sendLive;
 $("liveText").addEventListener("keydown", (e) => { if (e.key === "Enter") sendLive(); });
+
+async function practice(it, btn) {
+  btn.disabled = true; btn.textContent = "Thinking…";
+  try {
+    const p = await api(`/live/${it.id}/practice`, { method: "POST" });
+    showPractice(p);
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false; btn.textContent = "✏️ Practice";
+}
+function showPractice(p) {
+  const m = $("modal");
+  $("mTitle").textContent = "✏️ Try this one yourself";
+  $("mInput").classList.add("hidden");
+  const t = $("mText"); t.innerHTML = ""; t.className = "mtext practice";
+  t.appendChild(el("div", "pp", p.problem));
+  const hint = el("p", "hidden", "💡 " + p.hint);
+  const sol = el("div", "hidden");
+  const ol = el("ol"); (p.steps || []).forEach(x => ol.appendChild(el("li", "", x)));
+  sol.append(ol, el("div", "ans", "Answer: " + p.answer));
+  t.append(hint, sol);
+  $("mCancel").textContent = "💡 Hint";
+  $("mOk").textContent = "Show solution"; $("mOk").className = "primary";
+  m.classList.remove("hidden");
+  const close = () => { m.classList.add("hidden"); t.className = "mtext"; $("mCancel").textContent = "Cancel"; $("mOk").onclick = $("mCancel").onclick = null; };
+  $("mCancel").onclick = () => {
+    if (hint.classList.contains("hidden")) { hint.classList.remove("hidden"); $("mCancel").textContent = "Close"; }
+    else close();
+  };
+  $("mOk").onclick = () => {
+    if (sol.classList.contains("hidden")) { sol.classList.remove("hidden"); hint.classList.remove("hidden"); $("mOk").textContent = "Done"; $("mCancel").textContent = "Close"; }
+    else close();
+  };
+}
 
 async function loadScreenStatus(box) {
   let s;
@@ -148,6 +184,7 @@ const video = $("video");
 const WORKING = ["listening", "planning", "drawing"];
 const STATUS = {
   listening: ["Listening to your question…", "Turning your voice into words."],
+  checking: ["Double-checking the facts…", "Re-checking every number and writing a quiz for the end."],
   planning: ["Planning the lesson…", "Working out what to teach and how to draw it. About 15 seconds."],
   drawing: ["Drawing the animation…", "Each scene is drawn and narrated just for you."],
 };
@@ -215,7 +252,7 @@ $("dictate").onclick = async () => {
 };
 
 function openJob(id) {
-  if (id !== jobId) { stopPlayer(); current = 0; dirty = false; lastJson = ""; }
+  if (id !== jobId) { stopPlayer(); current = 0; dirty = false; lastJson = ""; $("quiz").classList.add("hidden"); }
   jobId = id;
   $("compose").classList.add("hidden");
   $("recentWrap").classList.add("hidden");
@@ -259,8 +296,8 @@ function renderJob() {
   const st = j.busy && j.status !== "drawing" ? "drawing" : j.status;
   chip.textContent = STATUS_LABEL[st] || st; chip.className = "chip " + st;
   const hasVideo = !!j.video_url;
-  $("exportMp4").disabled = !hasVideo || j.busy;
-  $("exportSrt").disabled = !j.srt_url || j.busy;
+  $("exportBtn").disabled = !hasVideo || j.busy;
+  $("quizBtn").classList.toggle("hidden", !(j.quiz?.length && j.status === "done"));
   const ready = j.scenes.filter(s => s.status === "ready");
   $("pInfo").textContent = j.scenes.length
     ? `${j.scenes.length} scene${j.scenes.length > 1 ? "s" : ""} · ${ready.length} drawn` + (ready.length ? ` · ${fmtDur(ready.reduce((a, s) => a + (s.duration || 0), 0))}` : "")
@@ -284,6 +321,10 @@ function renderPlan() {
     if (!p[k]) continue;
     const x = el("p"); x.append(el("b", "", label), document.createTextNode(p[k])); box.appendChild(x);
   }
+  if (p.corrections?.length) {
+    box.appendChild(el("p", "", "")).appendChild(el("b", "", "✓ Fixed by the fact check"));
+    const ul = el("ul"); p.corrections.forEach(t => ul.appendChild(el("li", "", t))); box.appendChild(ul);
+  } else if (p.corrections) box.appendChild(el("p", "", "✓ Facts double-checked: no mistakes found."));
 }
 
 function serverScene(sid) { return job.scenes.find(s => s.sid === sid); }
@@ -421,8 +462,13 @@ async function exportFile(id, title, ext) {
   if (r.ok) toast("Saved to " + r.path);
   else if (!r.canceled) toast("Couldn't save: " + r.error, true);
 }
-$("exportMp4").onclick = () => exportFile(jobId, job.title, "mp4");
-$("exportSrt").onclick = () => exportFile(jobId, job.title, "srt");
+$("exportBtn").onclick = (e) => { e.stopPropagation(); $("exportMenu").classList.toggle("hidden"); };
+document.addEventListener("click", () => $("exportMenu").classList.add("hidden"));
+$("exportMenu").querySelectorAll("button").forEach(b => b.onclick = async () => {
+  $("exportMenu").classList.add("hidden");
+  if (b.dataset.ext === "mp4c") toast("Adding captions to the picture… this takes a moment");
+  await exportFile(jobId, job.title, b.dataset.ext);
+});
 
 // ---- player: plays the scene clips in order, so you can watch while the rest is drawn ----
 function stopPlayer() {
@@ -447,7 +493,7 @@ function updateCover() {
     if (j.reply_url && lastReply !== j.id) { lastReply = j.id; new Audio(base + j.reply_url).play().catch(() => {}); }
     return;
   }
-  if (!j.scenes.length) return cover(...(STATUS[j.status] || STATUS.planning));
+  if (!j.scenes.length) return cover(...(j.stage === "checking" ? STATUS.checking : STATUS[j.status] || STATUS.planning));
   if (waitingFor >= 0) return cover(`Drawing scene ${waitingFor + 1} of ${j.scenes.length}…`, "Almost there! It starts as soon as it's drawn.");
   const first = j.scenes.findIndex(s => s.status === "ready");
   if (first >= 0) {
@@ -490,7 +536,58 @@ function playScene(i) {
   $("playBtn").textContent = "⏸ Pause";
   renderBars(); renderScenes();
 }
-video.addEventListener("ended", () => playScene(current + 1));
+video.addEventListener("ended", () => {
+  const last = current + 1 >= edit.length;
+  playScene(current + 1);
+  if (last && job?.quiz?.length && job.status === "done" && !job.quiz_score) startQuiz();   // check understanding
+});
+
+// ---- quiz at the end of a lesson ----
+function startQuiz() {
+  const qs = job.quiz, box = $("quiz");
+  let i = 0, score = 0;
+  box.classList.remove("hidden");
+  box.scrollIntoView({ behavior: "smooth", block: "center" });
+  const step = () => {
+    box.innerHTML = "";
+    if (i >= qs.length) {
+      box.appendChild(el("h3", "", `You got ${score} of ${qs.length}! ${score === qs.length ? "🎉" : score ? "👍" : ""}`));
+      box.appendChild(el("p", "why", score === qs.length ? "You've really got this."
+        : "Watch the scenes again, or make a follow-up video about the part that was tricky."));
+      const b = el("div", "qbtns"), again = el("button", "", "Try again"), close = el("button", "", "Close");
+      again.onclick = () => { i = 0; score = 0; step(); };
+      close.onclick = () => box.classList.add("hidden");
+      b.append(again, close); box.appendChild(b);
+      api(`/jobs/${jobId}/quiz`, { method: "POST", body: { score, total: qs.length } })
+        .then(j => { job.quiz_score = j.quiz_score; }).catch(() => {});
+      return;
+    }
+    const q = qs[i];
+    box.append(el("h3", "", "📝 Quick check"), el("div", "qn", `Question ${i + 1} of ${qs.length}`), el("div", "qq", q.question));
+    const ch = el("div", "choices"); box.appendChild(ch);
+    const skip = el("div", "qbtns"), close = el("button", "", "Close");
+    close.onclick = () => box.classList.add("hidden");
+    skip.appendChild(close); box.appendChild(skip);
+    q.choices.forEach((c, k) => {
+      const b = el("button", "", c);
+      b.onclick = () => {
+        if (ch.dataset.done) return;
+        ch.dataset.done = "1";
+        if (k === q.answer) score++;
+        b.classList.add(k === q.answer ? "right" : "wrong");
+        ch.children[q.answer].classList.add("right");
+        box.insertBefore(el("div", "why", (k === q.answer ? "✓ Right! " : "Not quite. ") + q.why), skip);
+        const next = el("button", "primary", i + 1 < qs.length ? "Next →" : "See score");
+        next.onclick = () => { i++; step(); };
+        skip.appendChild(next);
+      };
+      ch.appendChild(b);
+    });
+
+  };
+  step();
+}
+$("quizBtn").onclick = startQuiz;
 
 // Captions: one sentence at a time, timed by word count (same as the exported subtitles).
 let cues = [], ccOn = localStorage.getItem("cc") !== "off";
@@ -527,6 +624,7 @@ let libFilter = "all", libItems = [];
 async function loadLibrary() {
   try { libItems = await api("/library"); } catch { libItems = []; }
   drawLibrary();
+  drawProgress();
 }
 function drawLibrary() {
   const q = $("search").value.trim().toLowerCase();
@@ -537,12 +635,37 @@ function drawLibrary() {
   items.forEach(v => box.appendChild(libCard(v)));
 }
 
+function drawProgress() {
+  const box = $("progress"); box.innerHTML = "";
+  if (!libItems.length) return;
+  const stat = (n, label, cls = "") => { const d = el("div", "stat " + cls); d.append(el("b", "", n), el("span", "", label)); return d; };
+  const done = libItems.filter(v => v.status === "done");
+  const quizzed = libItems.filter(v => v.quiz_score);
+  const right = quizzed.reduce((a, v) => a + v.quiz_score[0], 0), asked = quizzed.reduce((a, v) => a + v.quiz_score[1], 0);
+  const mins = Math.round(done.reduce((a, v) => a + (v.duration || 0), 0) / 60);
+  box.append(stat(String(done.length), "videos made"), stat(`${mins} min`, "of lessons"),
+             stat(asked ? `${Math.round(100 * right / asked)}%` : "–", asked ? `quiz score (${quizzed.length} quizzes)` : "take a quiz after a video"));
+  const weak = quizzed.filter(v => v.quiz_score[0] < v.quiz_score[1] * 0.67);
+  const untried = done.filter(v => v.quiz && !v.quiz_score).slice(0, 3);
+  if (weak.length || untried.length) {
+    const r = stat("", "", "review");
+    r.firstChild.textContent = weak.length ? "Worth reviewing" : "Quizzes waiting";
+    for (const v of (weak.length ? weak : untried).slice(0, 4)) {
+      const a = el("a", "", (weak.length ? `↻ ${v.title} (${v.quiz_score[0]}/${v.quiz_score[1]})` : `📝 ${v.title}`));
+      a.onclick = () => openJob(v.id);
+      r.appendChild(a);
+    }
+    box.appendChild(r);
+  }
+}
+
 function libCard(v) {
     const c = el("div", "card");
     const th = el("div", "thumb");
     if (v.thumb_url) th.style.backgroundImage = `url("${base + v.thumb_url}")`;
     else th.textContent = v.status === "planned" ? "📝" : v.status === "error" ? "⚠" : "🎬";
     th.appendChild(el("span", "kind", v.kind === "screen" ? "🖥️ Screen" : "🎬 Lesson"));
+    if (v.quiz_score) th.appendChild(el("span", "score", `📝 ${v.quiz_score[0]}/${v.quiz_score[1]}`));
     if (v.duration && v.status === "done") th.appendChild(el("span", "dur", fmtDur(v.duration)));
     th.onclick = () => openJob(v.id);
     c.appendChild(th);
@@ -607,12 +730,13 @@ async function loadSettings() {
     } else f.value = v;
   });
   loadVoices();
+  loadMics();
 }
 $("sSave").onclick = async () => {
   const body = {};
   document.querySelectorAll("[data-key]").forEach(f => {
     if (f.type === "password" && !f.value.trim()) return;
-    body[f.dataset.key] = f.value.trim() || (f.dataset.key === "STUDENT_LEVEL" ? "auto" : f.value);
+    body[f.dataset.key] = f.value.trim() || ({ STUDENT_LEVEL: "auto", LANGUAGE_NAME: "English" }[f.dataset.key] ?? f.value);
   });
   try { await api("/settings", { method: "PUT", body }); toast("Settings saved"); loadSettings(); }
   catch (e) { toast(e.message, true); }
@@ -622,33 +746,81 @@ async function loadVoices() {
   let vs = [];
   try { vs = await api("/voices"); } catch { return; }
   const box = $("voices"); box.innerHTML = "";
-  for (const v of vs) {
-    const r = el("div", "voice" + (v.current ? " cur" : ""));
-    const nm = el("div", "nm", v.label); nm.appendChild(el("small", "", v.name));
-    r.appendChild(nm);
-    if (v.installed) {
-      const t = el("button", "", "▶"); t.title = "Listen";
-      t.onclick = () => new Audio(`${base}/speak?voice=${encodeURIComponent(v.name)}&text=${encodeURIComponent("Hi! I'm your explainer buddy. Let's figure this out together.")}`).play();
-      r.appendChild(t);
-      if (v.current) r.appendChild(el("span", "chip ready", "✓ default"));
+  const lang = (settings?.values.LANGUAGE_NAME || "English").toLowerCase();
+  const groups = [["kokoro", "Natural voices (Kokoro): one 120 MB download for all of them"], ["piper", "Standard voices (Piper): about 60 MB each"]];
+  let kokoroBtn = false;
+  for (const [engine, label] of groups) {
+    box.appendChild(el("div", "vgroup", label));
+    for (const v of vs.filter(v => v.engine === engine)) {
+      const r = el("div", "voice" + (v.current ? " cur" : ""));
+      if (v.language.toLowerCase() !== lang && !v.current) r.style.opacity = ".55";
+      const nm = el("div", "nm", v.label); nm.appendChild(el("small", "", v.name));
+      r.append(el("span", "lang", v.language), nm);
+      if (v.installed) {
+        const t = el("button", "", "▶"); t.title = "Listen";
+        t.onclick = () => new Audio(`${base}/speak?voice=${encodeURIComponent(v.name)}&text=${encodeURIComponent(SAMPLE[v.language] || SAMPLE.English)}`).play();
+        r.appendChild(t);
+        if (v.current) r.appendChild(el("span", "chip ready", "✓ default"));
+        else {
+          const u = el("button", "", "Make default");
+          u.onclick = async () => { try { await api("/settings", { method: "PUT", body: { PIPER_VOICE: v.name } }); settings = await api("/settings"); loadVoices(); toast("Voice changed"); } catch (e) { toast(e.message, true); } };
+          r.appendChild(u);
+        }
+      } else if (v.state === "downloading") r.appendChild(el("span", "chip drawing", "Downloading…"));
+      else if (engine === "kokoro" && kokoroBtn) r.appendChild(el("span", "muted", "in the same download"));
       else {
-        const u = el("button", "", "Make default");
-        u.onclick = async () => { try { await api("/settings", { method: "PUT", body: { PIPER_VOICE: v.name } }); loadVoices(); toast("Voice changed"); } catch (e) { toast(e.message, true); } };
-        r.appendChild(u);
+        if (v.state) r.appendChild(el("span", "chip error", "failed"));
+        const d = el("button", "", engine === "kokoro" ? "⬇ Download all (120 MB)" : "⬇ Download");
+        d.onclick = async () => { await api(`/voices/${encodeURIComponent(v.name)}/download`, { method: "POST" }); loadVoices(); };
+        r.appendChild(d);
+        if (engine === "kokoro") kokoroBtn = true;
       }
-    } else if (v.state === "downloading") r.appendChild(el("span", "chip drawing", "Downloading…"));
-    else {
-      if (v.state) r.appendChild(el("span", "chip error", "failed"));
-      const d = el("button", "", "⬇ Download (60 MB)");
-      d.onclick = async () => { await api(`/voices/${v.name}/download`, { method: "POST" }); loadVoices(); };
-      r.appendChild(d);
+      box.appendChild(r);
     }
-    box.appendChild(r);
   }
   fillVoiceSelect(vs);
   clearTimeout(voiceTimer);
   if (vs.some(v => v.state === "downloading")) voiceTimer = setTimeout(loadVoices, 2500);
 }
+const SAMPLE = {
+  English: "Hi! I'm your explainer buddy. Let's figure this out together.",
+  Hindi: "नमस्ते! मैं आपका दोस्त हूँ। चलो इसे साथ में समझते हैं।",
+  Spanish: "¡Hola! Soy tu compañero. Vamos a entenderlo juntos.",
+  French: "Salut ! Je suis ton copain. Comprenons-le ensemble.",
+  German: "Hallo! Ich bin dein Lernbuddy. Lass es uns gemeinsam verstehen.",
+  Italian: "Ciao! Sono il tuo amico. Capiamolo insieme.",
+  Portuguese: "Olá! Eu sou seu amigo. Vamos entender isso juntos.",
+};
+
+// ---- microphone: pick one and see that it hears you ----
+async function loadMics() {
+  const sel = $("micSel");
+  let devs = [];
+  try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput"); } catch {}
+  sel.innerHTML = "";
+  const d = el("option", "", "System default"); d.value = ""; sel.appendChild(d);
+  devs.filter(x => x.deviceId && x.deviceId !== "default").forEach((x, i) => {
+    const o = el("option", "", x.label || `Microphone ${i + 1}`); o.value = x.deviceId; sel.appendChild(o);
+  });
+  const cur = localStorage.getItem("micId") || "";
+  sel.value = [...sel.options].some(o => o.value === cur) ? cur : "";
+}
+$("micSel").onchange = () => { localStorage.setItem("micId", $("micSel").value); toast("Microphone saved"); };
+const micRec = new Recorder();
+$("micTest").onclick = async () => {
+  if (micRec.recording) return;
+  $("micNote").textContent = "Say something…";
+  try { await micRec.start(l => { $("micLevel").style.width = Math.min(100, l * 160) + "%"; }); }
+  catch { $("micNote").textContent = "I can't open this microphone."; return; }
+  loadMics();   // device names appear once the mic is allowed
+  setTimeout(async () => {
+    await micRec.stop();
+    $("micLevel").style.width = "0";
+    $("micNote").textContent = micRec.peak === 0 ? "🔇 Total silence: this mic is muted (mic key, or Settings → Sound)."
+      : micRec.peak < 0.05 ? "Very quiet. Move closer or pick another mic." : "✓ I can hear you!";
+  }, 3000);
+};
+
 function fillVoiceSelect(vs) {
   const s = $("optVoice"), keep = s.value;
   s.innerHTML = "";

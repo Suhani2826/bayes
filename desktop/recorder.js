@@ -5,7 +5,14 @@ window.Recorder = class {
   get recording() { return !!this.rec && this.rec.state === "recording"; }
 
   async start(onLevel) {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const audio = { echoCancellation: true, noiseSuppression: true };
+    const mic = localStorage.getItem("micId");   // chosen in Settings; empty = system default
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: mic ? { ...audio, deviceId: { exact: mic } } : audio });
+    } catch (e) {
+      if (!mic) throw e;
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio });   // that mic was unplugged
+    }
     this.chunks = []; this.peak = 0;
     this.rec = new MediaRecorder(this.stream, { mimeType: "audio/webm;codecs=opus" });
     this.rec.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);

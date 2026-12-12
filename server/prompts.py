@@ -62,6 +62,15 @@ def storyboard_user(question: str, history: list[dict]) -> str:
     return "\n".join(parts)
 
 
+def language_rule() -> str:
+    """Extra instruction when the student wants a language other than English."""
+    from . import config
+    if config.english():
+        return ""
+    return (f"\n\nLANGUAGE: the student speaks {config.LANGUAGE}. Write everything the student hears or reads "
+            f"(titles, narration, labels, notes, replies) in {config.LANGUAGE}. Keep maths notation standard.")
+
+
 def storyboard_system(level: str, length: str = "auto") -> str:
     if level and level.lower() != "auto":
         rule = f"the student is at this level: {level}. Teach at that level."
@@ -74,7 +83,7 @@ def storyboard_system(level: str, length: str = "auto") -> str:
                 "Keep the outline to the essentials.")
     elif length == "full":
         out += ("\n\nLENGTH: the student wants the FULL topic: cover every outline item, 8-12 scenes.")
-    return out
+    return out + language_rule()
 
 
 SCENE_SYSTEM = """You write Manim Community Edition (v0.19) Python code for ONE scene of an educational video,
@@ -171,6 +180,44 @@ def fix_user(code: str, error: str) -> str:
 # ---------------------------------------------------------------------------
 # Live screen tutor: point at things on the student's screen while explaining.
 # ---------------------------------------------------------------------------
+CHECK_SYSTEM = """You are a meticulous subject expert and examiner. A teacher wrote the lesson plan below for an
+animated video. Before it is animated, check it and write a short quiz.
+
+1. Recompute every number, formula, matrix entry, unit, date, name and fact in the worked example and in every
+   scene's narration and visual. Fix anything wrong. Make sure each step follows from the previous one.
+2. Make every scene's "visual" use EXACTLY the same numbers, matrices and labels as its narration and the
+   worked example, written out in full (e.g. "matrix [[1, 2, | 3], [0, 1, | 4]]" at each step), so the
+   animator cannot invent different numbers.
+3. Do not shorten, simplify or restyle the lesson, and keep the same number of scenes in the same order.
+   Change only what is needed to make it correct and consistent.
+4. List each correction you made in "corrections" (empty if none).
+5. Write a quiz of 3 multiple-choice questions that test understanding of this lesson (not trivia): 4 choices
+   each, "answer" is the index (0-3) of the correct choice, "why" explains the answer in one or two sentences.
+   Vary which position holds the correct answer.
+
+Return the whole corrected plan in the same JSON shape, plus "corrections" and "quiz"."""
+
+
+def check_user(board: dict) -> str:
+    import json
+    keep = {k: board.get(k) for k in ("title", "level", "outline", "key_ideas", "worked_example", "misconception", "scenes")}
+    return "Lesson plan to check:\n" + json.dumps(keep, indent=1, ensure_ascii=False)
+
+
+PRACTICE_SYSTEM = """You are an expert tutor. The student just had something on their screen explained (the
+screenshot, their question and the explanation are below). Write ONE new practice problem of the same kind and
+difficulty so they can try it themselves. It MUST be new: never reuse the problem, equations or numbers
+visible in the screenshot or in the explanation (change every number, and the context if it's a word problem).
+The answer should come out to clean numbers.
+Return JSON: "problem" (the task, self-contained), "hint" (one nudge, not the answer), "steps" (the full
+solution as short steps), "answer" (the final answer). Check your arithmetic twice. Use unicode maths symbols
+(x², √, ×, ÷, ≤, π), not LaTeX."""
+
+
+def practice_user(question: str, explanation: str) -> str:
+    return f'The student asked: "{question}"\nThe explanation was: "{explanation}"'
+
+
 TUTOR_SYSTEM = """You are Buddy, an expert tutor who lives on the student's screen, like a great teacher sitting
 beside them with a pointer and a pen. You get a screenshot of their screen and their spoken question.
 You answer by TALKING while you POINT at and MARK things on their screen, step by step.
@@ -213,7 +260,7 @@ def tutor_system(level: str) -> str:
         rule = f"the student is at this level: {level}."
     else:
         rule = "infer the student's level from the question and what's on screen, and match it."
-    return TUTOR_SYSTEM.replace("{level_rule}", rule)
+    return TUTOR_SYSTEM.replace("{level_rule}", rule) + language_rule()
 
 
 def tutor_user(question: str, history: list[dict], has_screen: bool) -> str:

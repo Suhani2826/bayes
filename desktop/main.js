@@ -243,14 +243,25 @@ ipcMain.on("bubble-menu", () => {
 ipcMain.on("quit", () => app.quit());
 
 // Export: copy a finished video (mp4) or its subtitles (srt) wherever the student picks (defaults to ~/Videos).
+// ext: "mp4", "mp4c" (captions burned into the picture) or "srt".
 ipcMain.handle("save-file", async (_e, jobId, title, ext) => {
-  if (!/^[0-9a-f]{6,32}$/.test(jobId || "") || !["mp4", "srt"].includes(ext)) return { ok: false, error: "Bad request" };
-  const src = path.join(ROOT, "jobs", jobId, `video.${ext}`);
+  if (!/^[0-9a-f]{6,32}$/.test(jobId || "") || !["mp4", "mp4c", "srt"].includes(ext)) return { ok: false, error: "Bad request" };
+  let file = ext === "srt" ? "video.srt" : "video.mp4";
+  if (ext === "mp4c") {
+    try {
+      const r = await fetch(`${BACKEND}/jobs/${jobId}/export`, { method: "POST", headers: { "Content-Type": "application/json" },
+                                                                   body: JSON.stringify({ captions: true }) });
+      if (!r.ok) return { ok: false, error: (await r.json()).detail || r.statusText };
+      file = (await r.json()).file;
+    } catch (e) { return { ok: false, error: e.message }; }
+  }
+  const src = path.join(ROOT, "jobs", jobId, file);
   if (!fs.existsSync(src)) return { ok: false, error: "The video isn't finished yet." };
   const name = (title || "explainer").replace(/[^\w\- ]+/g, "").trim().slice(0, 60) || "explainer";
-  const opts = { title: ext === "mp4" ? "Export video" : "Export subtitles",
-                 defaultPath: path.join(app.getPath("videos"), `${name}.${ext}`),
-                 filters: [ext === "mp4" ? { name: "Video", extensions: ["mp4"] } : { name: "Subtitles", extensions: ["srt"] }] };
+  const out = ext === "srt" ? "srt" : "mp4";
+  const opts = { title: ext === "srt" ? "Export subtitles" : "Export video",
+                 defaultPath: path.join(app.getPath("videos"), `${name}${ext === "mp4c" ? " (captions)" : ""}.${out}`),
+                 filters: [out === "mp4" ? { name: "Video", extensions: ["mp4"] } : { name: "Subtitles", extensions: ["srt"] }] };
   const win = player && !player.isDestroyed() ? player : null;
   const { canceled, filePath } = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
   if (canceled || !filePath) return { ok: false, canceled: true };

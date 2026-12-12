@@ -35,6 +35,9 @@ STUDENT_LEVEL = os.getenv("STUDENT_LEVEL", "auto")
 LESSON_LENGTH = os.getenv("LESSON_LENGTH", "auto")
 
 # --- Speech ----------------------------------------------------------------
+LANGUAGE = os.getenv("LANGUAGE_NAME", "English")      # language the buddy speaks and writes in
+FACT_CHECK = os.getenv("FACT_CHECK", "on")            # second AI pass that re-checks numbers and facts, writes the quiz
+SANDBOX = os.getenv("SANDBOX", "on")                  # run AI-written code with no network and a read-only system
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base.en")  # tiny.en is faster, small.en more accurate
 PIPER_VOICE = os.getenv("PIPER_VOICE", "en_US-lessac-medium")
 PIPER_DIR = ROOT / "models" / "piper"
@@ -57,9 +60,16 @@ def refresh():
     g = globals()
     for name in ("LLM_PROVIDER", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_CODE_MODEL", "GEMINI_BACKUP_MODELS", "GROQ_API_KEY",
                  "GROQ_MODEL", "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OLLAMA_URL", "OLLAMA_MODEL", "STUDENT_LEVEL",
-                 "LESSON_LENGTH", "PIPER_VOICE", "MANIM_QUALITY", "WHISPER_MODEL"):
+                 "LESSON_LENGTH", "PIPER_VOICE", "MANIM_QUALITY", "WHISPER_MODEL", "LANGUAGE_NAME", "FACT_CHECK", "SANDBOX"):
         if name in os.environ:
-            g[name] = os.environ[name].lower() if name == "LLM_PROVIDER" else os.environ[name]
+            g["LANGUAGE" if name == "LANGUAGE_NAME" else name] = (
+                os.environ[name].lower() if name == "LLM_PROVIDER" else os.environ[name])
+
+
+
+
+def english() -> bool:
+    return LANGUAGE.strip().lower() in ("", "english")
 
 
 HOST = os.getenv("HOST", "127.0.0.1")

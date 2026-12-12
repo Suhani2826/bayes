@@ -8,3 +8,4 @@ httpx>=0.29
 python-multipart>=0.0.34
 python-dotenv>=1.2
 numpy>=2.3
+kokoro-onnx>=0.4.7  # natural voices (models downloaded from Settings)
