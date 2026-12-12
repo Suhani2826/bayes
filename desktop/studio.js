@@ -179,7 +179,8 @@ $("newBtn").onclick = () => { newVideo(); $("prompt").focus(); };
 async function createVideo(auto) {
   const text = $("prompt").value.trim();
   if (!text) { $("prompt").focus(); toast("Type or say what the video should explain."); return; }
-  const body = { text, level: $("optLevel").value.trim(), length: $("optLength").value, voice: $("optVoice").value };
+  const body = { text, level: $("optLevel").value.trim(), length: $("optLength").value, voice: $("optVoice").value,
+                 minutes: +$("optMinutes").value };
   if (followUp && $("followUpCb")?.checked) body.previous_job_id = followUp.id;
   $("planBtn").disabled = $("makeBtn").disabled = true;
   try {
@@ -190,6 +191,7 @@ async function createVideo(auto) {
   } catch (e) { toast(e.message, true); }
   finally { $("planBtn").disabled = $("makeBtn").disabled = false; }
 }
+$("optLength").onchange = () => $("minWrap").classList.toggle("hidden", $("optLength").value !== "lecture");
 $("planBtn").onclick = () => createVideo(false);
 $("makeBtn").onclick = () => createVideo(true);
 $("prompt").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) createVideo(true); });
@@ -275,7 +277,13 @@ function renderPlan() {
   const box = $("planBody"); box.innerHTML = "";
   $("planInfo").classList.toggle("hidden", !(p.outline?.length || p.key_ideas?.length));
   if (p.level) { const x = el("p"); x.append(el("b", "", "Level: "), document.createTextNode(p.level)); box.appendChild(x); }
-  for (const [k, label] of [["outline", "Outline"], ["key_ideas", "Key ideas"]]) {
+  if (p.chapters?.length) {
+    box.appendChild(el("p", "", "")).appendChild(el("b", "", "Chapters"));
+    const ol = el("ol");
+    p.chapters.forEach(c => { const li = el("li", "", c.title); if (c.goals?.length) li.appendChild(el("div", "muted", c.goals.join(" · "))); ol.appendChild(li); });
+    box.appendChild(ol);
+  }
+  for (const [k, label] of [[p.chapters?.length ? "" : "outline", "Outline"], ["key_ideas", "Key ideas"]]) {
     if (!p[k]?.length) continue;
     box.appendChild(el("p", "", "")).appendChild(el("b", "", label));
     const ul = el("ul"); p[k].forEach(t => ul.appendChild(el("li", "", t))); box.appendChild(ul);
@@ -296,6 +304,11 @@ function needsDrawing(s) {
   return !o || o.status !== "ready" || o.narration !== s.narration.trim() || o.visual !== s.visual.trim();
 }
 
+// Scene previews load only when scrolled into view (a long lecture has 100+ scenes).
+const lazy = new IntersectionObserver((entries) => entries.forEach(e => {
+  if (e.isIntersecting && e.target.dataset.src) { e.target.src = e.target.dataset.src; delete e.target.dataset.src; lazy.unobserve(e.target); }
+}), { rootMargin: "300px" });
+
 function renderScenes() {
   const list = $("scenes"); list.innerHTML = "";
   const lock = locked();
@@ -303,6 +316,16 @@ function renderScenes() {
   $("addScene").classList.toggle("hidden", lock);
   edit.forEach((s, i) => {
     const o = s.sid ? serverScene(s.sid) : null;
+    const chs = job.plan?.chapters;
+    if (chs && s.chapter != null && (i === 0 || edit[i - 1].chapter !== s.chapter) && chs[s.chapter]) {
+      const h = el("li", "chap");
+      const n = edit.filter(x => x.chapter === s.chapter);
+      const ready = n.filter(x => x.sid && serverScene(x.sid)?.status === "ready").length;
+      h.append(el("b", "", `Chapter ${s.chapter + 1}: ${chs[s.chapter].title}`), el("span", "", `${n.length} scenes · ${ready} drawn`));
+      h.title = "Play this chapter";
+      h.onclick = () => playScene(i);
+      list.appendChild(h);
+    }
     const li = el("li", "scene" + (i === current && playing ? " cur" : ""));
     const n = el("div", "n", String(i + 1));
     if (!lock) {
@@ -327,7 +350,8 @@ function renderScenes() {
     const side = el("div", "side2");
     const mini = el("div", "mini");
     if (o?.status === "ready" && o.url) {
-      const v = el("video"); v.src = base + o.url + `#t=${((o.duration || 4) * 0.45).toFixed(1)}`; v.preload = "metadata"; v.muted = true;
+      const v = el("video"); v.dataset.src = base + o.url + `#t=${((o.duration || 4) * 0.45).toFixed(1)}`; v.preload = "metadata"; v.muted = true;
+      lazy.observe(v);
       mini.append(v, el("span", "play", "▶"));
       mini.onclick = () => playScene(i);
     } else mini.textContent = o?.status === "drawing" ? "Drawing…" : o?.status === "failed" ? "Couldn't draw" : "Not drawn yet";
@@ -375,7 +399,7 @@ function updateButtons() {
 
 function planPayload() {
   return { title: $("pTitle").value.trim() || job.title,
-           scenes: edit.map(s => ({ sid: s.sid, narration: s.narration, visual: s.visual })) };
+           scenes: edit.map(s => ({ sid: s.sid, narration: s.narration, visual: s.visual, chapter: s.chapter ?? null })) };
 }
 async function savePlan() {
   if (edit.some(s => !s.narration.trim())) throw new Error("Every scene needs some words. Remove empty scenes first.");
@@ -406,7 +430,7 @@ async function redo(sid, instruction) {
 }
 
 $("addScene").onclick = () => {
-  edit.push({ sid: null, narration: "", visual: "" });
+  edit.push({ sid: null, narration: "", visual: "", chapter: edit.length ? edit[edit.length - 1].chapter ?? null : null });
   markDirty(true);
   const tas = $("scenes").querySelectorAll("textarea");
   tas[tas.length - 2]?.focus();
@@ -456,7 +480,13 @@ function updateCover() {
     if (j.reply_url && lastReply !== j.id) { lastReply = j.id; new Audio(base + j.reply_url).play().catch(() => {}); }
     return;
   }
-  if (!j.scenes.length) return cover(...(j.stage === "checking" ? STATUS.checking : STATUS[j.status] || STATUS.planning));
+  if (!j.scenes.length) {
+    const m = /^chapters (\d+)\/(\d+)/.exec(j.stage || "");
+    if (m) return cover(`Planning the lecture: chapter ${Math.min(+m[1] + 1, +m[2])} of ${m[2]}…`,
+                        "Each chapter gets its own detailed plan and fact check. A long lecture takes a minute or two to plan.");
+    if (j.stage === "outline") return cover("Outlining the lecture…", "Splitting the whole topic into chapters.");
+    return cover(...(j.stage === "checking" ? STATUS.checking : STATUS[j.status] || STATUS.planning));
+  }
   if (waitingFor >= 0) return cover(`Drawing scene ${waitingFor + 1} of ${j.scenes.length}…`, "Almost there! It starts as soon as it's drawn.");
   const first = j.scenes.findIndex(s => s.status === "ready");
   if (first >= 0) {
@@ -474,7 +504,9 @@ function renderBars() {
     const o = s.sid ? serverScene(s.sid) : null;
     const st = o?.status || "draft";
     const d = el("div", "bar " + (i === current && playing ? "playing" : st));
-    d.title = `Scene ${i + 1}: ${s.narration.slice(0, 80)}`;
+    const chs = job.plan?.chapters;
+    if (chs && s.chapter != null && i > 0 && edit[i - 1].chapter !== s.chapter) d.classList.add("chstart");
+    d.title = (chs && chs[s.chapter] ? `Chapter ${s.chapter + 1}, ` : "") + `scene ${i + 1}: ${s.narration.slice(0, 80)}`;
     d.onclick = () => playScene(i);
     box.appendChild(d);
   });
@@ -497,6 +529,8 @@ function playScene(i) {
   setCaptions(o.narration);
   video.play().catch(() => {});
   $("playBtn").textContent = "⏸ Pause";
+  const chs = job.plan?.chapters;
+  if (chs && chs[s.chapter]) $("pInfo").innerHTML = "", $("pInfo").append(el("span", "chapnow", `Chapter ${s.chapter + 1}: ${chs[s.chapter].title}`), document.createTextNode(` · scene ${i + 1} of ${edit.length}`));
   renderBars(); renderScenes();
 }
 video.addEventListener("ended", () => playScene(current + 1));

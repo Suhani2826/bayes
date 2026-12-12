@@ -3,7 +3,7 @@ import json
 import pytest
 
 from server import llm
-from server.pipeline import _parse_storyboard, _ts, make_srt
+from server.pipeline import _parse_storyboard, _ts, lecture_shape, make_srt
 from server.tutor import _parse
 
 
@@ -38,3 +38,11 @@ def test_tutor_boxes_are_clamped():
         {"say": "look", "box_2d": [-50, 10, 2000, 500], "mark": "circle", "note": ""}]}))
     y0, x0, y1, x1 = r["steps"][0]["box_2d"]
     assert 0 <= y0 <= y1 <= 1000 and 0 <= x0 <= x1 <= 1000
+
+
+@pytest.mark.parametrize("minutes", [5, 10, 20, 30, 45, 60, 90])
+def test_lecture_shape_is_about_the_right_length(minutes):
+    chapters, per = lecture_shape(minutes)
+    assert 3 <= chapters <= 12 and 4 <= per <= 10
+    est = chapters * per * 0.5   # a scene is about 30 seconds
+    assert 0.6 * min(minutes, 60) <= est <= 1.5 * max(minutes, 10)

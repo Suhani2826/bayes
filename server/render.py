@@ -193,17 +193,30 @@ def mux(video: Path, audio: Path, out: Path) -> Path:
     return out
 
 
-def concat(parts: list[Path], out: Path, subtitles: Path | None = None) -> Path:
-    """Join scene clips into one video, with an optional (switchable) subtitle track."""
+def concat(parts: list[Path], out: Path, subtitles: Path | None = None,
+           chapters: list[tuple[str, float, float]] | None = None) -> Path:
+    """Join scene clips into one video, with an optional (switchable) subtitle track and chapter markers
+    (title, start s, end s) that video players show for jumping around a long lecture."""
     listing = out.with_suffix(".txt")
     listing.write_text("".join(f"file '{p.resolve()}'\n" for p in parts))
     tmp = out.with_name(out.stem + ".tmp.mp4")
     cmd = ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing)]
+    maps = ["-map", "0:v", "-map", "0:a"]
+    n = 1
     if subtitles and subtitles.exists():
-        cmd += ["-i", str(subtitles), "-map", "0:v", "-map", "0:a", "-map", "1:0", "-c:v", "copy", "-c:a", "copy",
-                "-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
-    else:
-        cmd += ["-c", "copy"]
+        cmd += ["-i", str(subtitles)]
+        maps += ["-map", f"{n}:0", "-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
+        n += 1
+    if chapters:
+        meta = out.with_name("chapters.txt")
+        esc = lambda t: "".join("\\" + ch if ch in "=;#\\\n" else ch for ch in t)
+        meta.write_text(";FFMETADATA1\n" + "".join(
+            f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={int(a * 1000)}\nEND={int(b * 1000)}\ntitle={esc(t)}\n"
+            for t, a, b in chapters))
+        cmd += ["-i", str(meta)]
+        maps += ["-map_chapters", str(n)]
+        n += 1
+    cmd += maps + ["-c:v", "copy", "-c:a", "copy"]
     subprocess.run(cmd + ["-movflags", "+faststart", str(tmp)], check=True)
     tmp.replace(out)
     return out

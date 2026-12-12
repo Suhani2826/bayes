@@ -50,6 +50,40 @@ Reply with JSON only:
  "scenes": [{"narration": "what the voice says", "visual": "exactly what is drawn and animated"}]}"""
 
 
+LECTURE_SYSTEM = """You are a brilliant university-quality teacher planning a full-length animated LECTURE
+(like a complete class on the topic), which will be split into chapters and animated chapter by chapter.
+
+- level: {level_rule}
+- title: the lecture's title.
+- chapters: split the WHOLE topic into the requested number of chapters, in teaching order, from
+  motivation and foundations through the core method/mechanism, worked examples, harder cases, edge cases
+  and applications, to a final chapter that ties everything together. Each chapter has:
+  "title", "goals" (2-4 specific things it teaches), and "summary" (2-3 sentences of what it covers and
+  which example it uses, so chapters don't overlap and each builds on the previous ones).
+- key_ideas: the 3-6 things the viewer must understand by the end.
+Never water the topic down; use the subject's real notation and terms.
+
+Reply with JSON only: {"level": "", "title": "", "key_ideas": [...], "chapters": [{"title": "", "goals": [...], "summary": ""}]}"""
+
+
+def lecture_user(question: str, chapters: int, minutes: int, history: list[dict]) -> str:
+    return (storyboard_user(question, history)
+            + f"\n\nPlan a lecture of about {minutes} minutes in {chapters} chapters.")
+
+
+def chapter_user(question: str, lecture: dict, ci: int, scenes: int) -> str:
+    lines = [f'The student asked for a lecture: "{question}"', f'Lecture title: {lecture["title"]}',
+             f'Level: {lecture.get("level", "")}', "Lecture plan:"]
+    for i, c in enumerate(lecture["chapters"]):
+        mark = "  <- WRITE THIS CHAPTER" if i == ci else ""
+        lines.append(f'  Chapter {i + 1}: {c["title"]}{mark}\n    Goals: {"; ".join(c.get("goals", []))}\n'
+                     f'    Summary: {c.get("summary", "")}')
+    last = " As the last chapter, end with a scene that sums up the whole lecture." if ci == len(lecture["chapters"]) - 1 else ""
+    lines.append(f"\nWrite chapter {ci + 1} of {len(lecture['chapters'])}: \"{lecture['chapters'][ci]['title']}\", "
+                 f"in {scenes} scenes.{last}")
+    return "\n".join(lines)
+
+
 def storyboard_user(question: str, history: list[dict]) -> str:
     parts = []
     if history:
@@ -83,6 +117,11 @@ def storyboard_system(level: str, length: str = "auto") -> str:
                 "Keep the outline to the essentials.")
     elif length == "full":
         out += ("\n\nLENGTH: the student wants the FULL topic: cover every outline item, 8-12 scenes.")
+    elif length == "chapter":
+        out += ("\n\nCHAPTER: this is ONE chapter of a longer lecture (the lecture plan is in the message). "
+                "kind is always \"lesson\". Teach only this chapter's goals, in depth, with its own worked example. "
+                "Don't repeat earlier chapters except for a one-sentence link back; don't teach later chapters. "
+                "The first scene opens the chapter (its title on screen). Write the number of scenes asked for.")
     return out + language_rule()
 
 

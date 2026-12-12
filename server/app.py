@@ -120,7 +120,8 @@ def plan(body: dict = Body(...)):
     if not text:
         raise HTTPException(400, "Type or say what the video should explain.")
     return pipeline.start(text=text, audio_path=None, previous_job_id=body.get("previous_job_id"), auto=False,
-                          level=body.get("level", ""), length=body.get("length", ""), voice=body.get("voice", ""))
+                          level=body.get("level", ""), length=body.get("length", ""), voice=body.get("voice", ""),
+                          minutes=int(body.get("minutes") or 0))
 
 
 def _editable(job_id: str):
@@ -215,7 +216,7 @@ SETTINGS = {  # .env key -> allowed values (None = free text)
     "LLM_PROVIDER": ["gemini", "groq", "openrouter", "ollama"],
     "GEMINI_API_KEY": None, "GROQ_API_KEY": None, "OPENROUTER_API_KEY": None,
     "STUDENT_LEVEL": None,  # "auto" or free text like "age 10", "university"
-    "LESSON_LENGTH": ["auto", "short", "full"],
+    "LESSON_LENGTH": ["auto", "short", "full", "lecture"],
     "PIPER_VOICE": None,
     "MANIM_QUALITY": ["l", "m", "h"],
     "WHISPER_MODEL": ["tiny.en", "base.en", "small.en"],

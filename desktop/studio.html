@@ -46,7 +46,8 @@
       <div class="opts">
         <label>Level <input id="optLevel" list="levels" placeholder="auto"></label>
         <datalist id="levels"><option>auto</option><option>age 8</option><option>age 12</option><option>high school</option><option>university</option><option>expert</option></datalist>
-        <label>Length <select id="optLength"><option value="auto">Auto</option><option value="short">Short (3–5 scenes)</option><option value="full">Full topic (8–12)</option></select></label>
+        <label>Length <select id="optLength"><option value="auto">Auto</option><option value="short">Short (3–5 scenes)</option><option value="full">Full topic (8–12)</option><option value="lecture">Lecture (chapters)</option></select></label>
+        <label id="minWrap" class="hidden">Lecture length <select id="optMinutes"><option value="10">~10 min</option><option value="20" selected>~20 min</option><option value="30">~30 min</option><option value="45">~45 min</option><option value="60">~60 min</option></select></label>
         <label>Voice <select id="optVoice"></select></label>
         <div class="grow"></div>
         <button id="planBtn" title="See and edit the lesson plan before anything is drawn">📝 Plan first</button>
@@ -170,7 +171,9 @@
     <p>Every explanation is saved under <b>Live Tutor → Past explanations</b>. Press <b>🎬 Make video</b> on one to turn it into a video you can keep and share.</p>
     <h2>🎬 Video Studio: animated lessons</h2>
     <ol>
-      <li>Type or say what the video should explain. Pick a level, length and voice if you like.</li>
+      <li>Type or say what the video should explain. Pick a level, length and voice if you like.
+        For a whole class on a topic, choose <b>Lecture (chapters)</b> and how long it should be (10 to 60 minutes):
+        I plan it chapter by chapter, and you can start watching while the rest is drawn.</li>
       <li><b>✨ Make video</b> plans and draws everything straight away. <b>📝 Plan first</b> shows you the scenes first.</li>
       <li>Edit a scene's words (what is said) or picture (what is drawn), move scenes up or down, delete or add scenes, then press <b>🎬 Draw video</b>. Only changed scenes are redrawn.</li>
       <li>Not happy with one scene? Type what to change under it (“make the labels bigger”, “use a number line”) and press <b>↻ Redo</b>.</li>

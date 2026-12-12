@@ -26,7 +26,7 @@ It's a small suite, all in one **Studio** window (plus the floating bubble for q
 | Tab | What it does |
 |---|---|
 | 🖥️ **Live Tutor** | Ask about your screen. Every explanation is saved, and **🎬 Make video** turns one into a video: the screenshot, the cursor flying, the marks, notes and voice |
-| 🎬 **Video Studio** | Type or say a topic, pick level / length / voice. **Plan first** to edit the scenes (what's said, what's drawn, order), then draw. **↻ Redo** any scene with a change request like "make the labels bigger" |
+| 🎬 **Video Studio** | Type or say a topic, pick level / length / voice, or make a **long lecture** (10–60 min, in chapters, with chapter markers in the MP4). **Plan first** to edit the scenes (what's said, what's drawn, order), then draw. **↻ Redo** any scene with a change request like "make the labels bigger" |
 | 📚 **Library** | Every video, with thumbnails, search, rename, delete, and export (MP4 + subtitles) |
 | ⚙️ **Settings** | API keys, language, student level, lesson length, picture quality, fact check, sandbox, microphone (with a test), speech model, natural and standard voices (one-click download), screen permission status |
 
@@ -108,6 +108,11 @@ Open **Explainer Buddy** from your app menu. A blue bubble appears in the bottom
 Tips for good videos: be specific ("how do I add fractions with different denominators?"), and ask for
 what you want ("…with a table", "…explain it for a 10-year-old").
 
+**Long lectures:** a 20-minute lecture is about 40 scenes. It's planned in about a minute, the first scene
+plays after about a minute more, and the whole thing takes roughly 15–25 minutes to draw (3 scenes at a
+time; more with `PARALLEL_SCENES`). On the free Gemini tier, a long lecture uses a big share of the day's
+free requests; if the AI is "too busy", wait and press **🎬 Draw** again: finished scenes are kept.
+
 ## Settings
 
 Most settings are in the Studio's **⚙️ Settings** tab. They're saved in `.env`, which you can also edit by hand:
@@ -116,7 +121,7 @@ Most settings are in the Studio's **⚙️ Settings** tab. They're saved in `.en
 |---|---|
 | `GEMINI_API_KEY` | Your free key from Google AI Studio |
 | `STUDENT_LEVEL` | `auto` (judged from each question), or e.g. `age 10`, `high school`, `university` |
-| `LESSON_LENGTH` | `auto`, `short` (3–5 scenes) or `full` (8–12 scenes, the whole topic) |
+| `LESSON_LENGTH` | `auto`, `short` (3–5 scenes), `full` (8–12 scenes, the whole topic) or `lecture` (chapters; length picked in the Studio) |
 | `PIPER_VOICE` | Narrator voice (download more in Settings; `kokoro:af_heart` etc. are the natural voices) |
 | `LANGUAGE_NAME` | Language to speak, write and listen in (default `English`) |
 | `FACT_CHECK` | `on` (default): re-check numbers and facts before drawing; `off` starts ~15 s sooner |

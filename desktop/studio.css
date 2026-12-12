@@ -135,6 +135,12 @@ video { width: 100%; height: 100%; object-fit: contain; display: block; backgrou
 .scene .redo button, .scene .side2 > button { font-size: 12px; padding: 5px 8px; border-radius: 8px; }
 .add { margin-top: 10px; width: 100%; border-style: dashed; color: var(--muted); }
 
+.chap { list-style: none; margin: 14px 0 2px; padding: 8px 4px 2px; border-top: 1px solid var(--line); cursor: pointer; }
+.chap:first-child { border-top: none; margin-top: 0; }
+.chap b { color: var(--yellow); font-size: 16px; } .chap span { color: var(--muted); font-size: 13px; margin-left: 8px; }
+.bars { gap: 2px; } .bar.chstart { margin-left: 6px; } .bar.chstart:first-child { margin-left: 0; }
+.chapnow { color: var(--yellow); }
+
 /* ---- library ---- */
 .lhead { display: flex; gap: 10px; align-items: center; margin-bottom: 18px; }
 .lhead input { width: 220px; }

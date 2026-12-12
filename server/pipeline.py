@@ -9,6 +9,7 @@ re-renders anything.
 Statuses: listening -> planning -> planned -> drawing -> done (or error / reply).
 """
 import json
+import re
 import shutil
 import threading
 import time
@@ -138,7 +139,7 @@ def recent(limit: int = 50) -> list[dict]:
 # ---------------------------------------------------------------- creating
 
 def start(*, text: str | None, audio_path: Path | None, previous_job_id: str | None, job_id: str | None = None,
-          auto: bool = True, level: str = "", length: str = "", voice: str = "") -> dict:
+          auto: bool = True, level: str = "", length: str = "", voice: str = "", minutes: int = 0) -> dict:
     """New video. auto=True plans and renders straight away; auto=False stops after planning (Studio)."""
     job_id = job_id or uuid.uuid4().hex[:10]
     (config.JOBS_DIR / job_id).mkdir(parents=True, exist_ok=True)
@@ -148,7 +149,7 @@ def start(*, text: str | None, audio_path: Path | None, previous_job_id: str | N
                                               "scenes": prev.get("scenes", [])}]
     job = {"id": job_id, "kind": "video", "status": "listening" if audio_path else "planning",
            "question": text or "", "title": "", "scenes": [], "plan": {}, "next_sid": 1,
-           "level": level, "length": length or "auto", "voice": voice,
+           "level": level, "length": length or "auto", "voice": voice, "minutes": int(minutes or 0),
            "video_url": None, "srt_url": None, "thumb_url": None, "error": None, "log": [],
            "history": history, "created": time.time(), "updated": time.time()}
     with _lock:
@@ -169,8 +170,15 @@ def _plan_then_maybe_render(job: dict, audio_path: Path | None, auto: bool):
                 return
             _update(job, question=question, status="planning")
         _log(job, f"question: {job['question']}")
-        board = _make_storyboard(job)
-        if board["kind"] == "lesson" and config.FACT_CHECK.lower() not in ("off", "0", "no"):
+        length = job.get("length") or config.LESSON_LENGTH
+        if length in ("", "auto") and re.search(r"\blectures?\b", job["question"], re.I):
+            length = "lecture"   # "give me a lecture on ..." from the bubble
+            _update(job, length=length)
+        if length == "lecture":
+            board = _make_lecture(job)
+        else:
+            board = _make_storyboard(job)
+        if board["kind"] == "lesson" and length != "lecture" and config.FACT_CHECK.lower() not in ("off", "0", "no"):
             _update(job, stage="checking")
             board = _check_storyboard(job, board)
         if board["kind"] == "chat":
@@ -181,10 +189,10 @@ def _plan_then_maybe_render(job: dict, audio_path: Path | None, auto: bool):
         scenes = []
         for s in board["scenes"]:
             scenes.append({"sid": job["next_sid"], "narration": s["narration"], "visual": s["visual"],
-                           "status": "draft", "url": None, "duration": None})
+                           "chapter": s.get("chapter"), "status": "draft", "url": None, "duration": None})
             job["next_sid"] += 1
         plan = {k: board.get(k) for k in ("level", "outline", "key_ideas", "worked_example", "misconception",
-                                          "corrections")}
+                                          "corrections", "chapters")}
         _update(job, title=board["title"], scenes=scenes, plan=plan, status="planned", stage="")
         (work / "storyboard.json").write_text(json.dumps(board, indent=2))
     except llm.LLMError as e:
@@ -221,10 +229,12 @@ def set_plan(job_id: str, title: str | None, scenes: list[dict]) -> dict:
             o = dict(old[sid])
             if o["narration"] != narration or o["visual"] != visual:
                 o.update(narration=narration, visual=visual, status="draft", url=None, duration=None)
+            if "chapter" in s:
+                o["chapter"] = s["chapter"]
             new.append(o)
         else:
             new.append({"sid": job["next_sid"], "narration": narration, "visual": visual or narration,
-                        "status": "draft", "url": None, "duration": None})
+                        "chapter": s.get("chapter"), "status": "draft", "url": None, "duration": None})
             job["next_sid"] += 1
     if not new:
         raise ValueError("A video needs at least one scene.")
@@ -290,15 +300,29 @@ def _render_worker(job: dict, only: dict[int, str]):
     try:
         board = {"title": job["title"], **job.get("plan", {}),
                  "scenes": [{"narration": s["narration"], "visual": s["visual"]} for s in job["scenes"]]}
+        chapters = job.get("plan", {}).get("chapters") or []
+
+        def board_for(sid: int) -> tuple[dict, int]:
+            """A long lecture is drawn chapter by chapter: each scene sees its own chapter's plan."""
+            me = next(x for x in job["scenes"] if x["sid"] == sid)
+            ch = me.get("chapter")
+            if ch is None or not (0 <= ch < len(chapters)):
+                return board, next(i for i, x in enumerate(job["scenes"]) if x["sid"] == sid)
+            mine = [x for x in job["scenes"] if x.get("chapter") == ch]
+            c = chapters[ch]
+            return ({"title": f"{job['title']}: chapter {ch + 1}, {c['title']}", "level": job["plan"].get("level", ""),
+                     "worked_example": c.get("worked_example", ""),
+                     "scenes": [{"narration": x["narration"], "visual": x["visual"]} for x in mine]},
+                    next(i for i, x in enumerate(mine) if x["sid"] == sid))
         todo = [s for s in job["scenes"] if (s["sid"] in only) or (not only and s["status"] != "ready")]
 
         def do_scene(s: dict) -> None:
             sid = s["sid"]
-            index = next(i for i, x in enumerate(job["scenes"]) if x["sid"] == sid)
+            sboard, index = board_for(sid)
             _set_scene(job, sid, status="drawing")
             wav = work / f"scene{sid}.wav"
             dur = speech.speak(s["narration"], wav, job.get("voice"))
-            mp4 = render.render_scene(board, index, dur, work, lambda m: _log(job, m), sid=sid,
+            mp4 = render.render_scene(sboard, index, dur, work, lambda m: _log(job, m), sid=sid,
                                       instruction=only.get(sid, ""))
             final = render.mux(mp4, wav, work / f"scene{sid}_final.mp4")
             _set_scene(job, sid, status="ready", url=f"/media/{job['id']}/{final.name}?v={int(time.time())}",
@@ -330,7 +354,19 @@ def _finish(job: dict):
     parts = [work / f"scene{s['sid']}_final.mp4" for s in ready]
     srt = work / "video.srt"
     srt.write_text(make_srt([(s["narration"], s["duration"] or render.media_duration(p)) for s, p in zip(ready, parts)]))
-    render.concat(parts, work / "video.mp4", subtitles=srt)
+    marks, t = [], 0.0
+    chapters = job.get("plan", {}).get("chapters") or []
+    for s, p in zip(ready, parts):
+        d = s["duration"] or render.media_duration(p)
+        ch = s.get("chapter")
+        if chapters and ch is not None and 0 <= ch < len(chapters):
+            if not marks or marks[-1][0] != ch:
+                marks.append([ch, t, t + d])
+            else:
+                marks[-1][2] = t + d
+        t += d
+    render.concat(parts, work / "video.mp4", subtitles=srt,
+                  chapters=[(f"{c + 1}. {chapters[c]['title']}", a, b) for c, a, b in marks] or None)
     render.thumbnail(work / "video.mp4", work / "thumb.jpg")
     v = int(time.time())
     status = "done" if len(ready) == len(job["scenes"]) else "planned"
@@ -433,6 +469,91 @@ def _check_storyboard(job: dict, board: dict) -> dict:
     except (llm.LLMError, ValueError, TypeError, KeyError) as e:
         _log(job, f"fact check skipped: {e}")
         return board
+
+
+LECTURE_SCHEMA = {"type": "OBJECT", "properties": {
+    "level": {"type": "STRING"}, "title": {"type": "STRING"},
+    "key_ideas": {"type": "ARRAY", "items": {"type": "STRING"}},
+    "chapters": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+        "title": {"type": "STRING"}, "goals": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "summary": {"type": "STRING"}}, "required": ["title", "goals", "summary"]}}},
+    "required": ["title", "chapters"], "propertyOrdering": ["level", "title", "key_ideas", "chapters"]}
+
+
+def lecture_shape(minutes: int) -> tuple[int, int]:
+    """(chapters, scenes per chapter) for a lecture of about `minutes` (a scene is about 30 seconds)."""
+    minutes = max(5, min(int(minutes or 20), 90))
+    chapters = max(3, min(12, round(minutes / 4)))
+    per = max(4, min(10, round(minutes * 2 / chapters)))
+    return chapters, per
+
+
+def _make_lecture(job: dict) -> dict:
+    """Long lecture: outline it as chapters, then plan (and fact-check) each chapter in detail, in parallel."""
+    minutes = job.get("minutes") or 20
+    n, per = lecture_shape(minutes)
+    level = job.get("level") or config.STUDENT_LEVEL
+    rule = (f"the student is at this level: {level}." if level and level.lower() != "auto" else
+            "infer it from the question; name it, e.g. \"university\".")
+    _update(job, stage="outline")
+    lecture = None
+    for attempt in range(3):
+        raw = llm.complete(prompts.LECTURE_SYSTEM.replace("{level_rule}", rule) + prompts.language_rule(),
+                           prompts.lecture_user(job["question"], n, minutes, job["history"]), temperature=0.5,
+                           code=True, json_mode=LECTURE_SCHEMA if config.LLM_PROVIDER == "gemini" else True)
+        try:
+            raw = raw.strip()
+            lecture = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
+            lecture["chapters"] = [c for c in lecture.get("chapters", []) if c.get("title")][:12]
+            if lecture["chapters"]:
+                break
+        except ValueError as e:
+            _log(job, f"lecture outline attempt {attempt + 1} unusable: {e}")
+        lecture = None
+    if not lecture:
+        raise llm.LLMError("The AI couldn't plan this lecture. Try again, maybe with a clearer topic.")
+    _log(job, f"lecture: {len(lecture['chapters'])} chapters x {per} scenes")
+    _update(job, title=lecture["title"], stage=f"chapters 0/{len(lecture['chapters'])}",
+            plan={"level": lecture.get("level", ""), "key_ideas": lecture.get("key_ideas", []),
+                  "chapters": lecture["chapters"]})
+    system = prompts.storyboard_system(lecture.get("level") or level, "chapter")
+    check = config.FACT_CHECK.lower() not in ("off", "0", "no")
+    done = [0]
+
+    def plan_chapter(ci: int) -> dict:
+        user = prompts.chapter_user(job["question"], lecture, ci, per)
+        board = None
+        for attempt in range(3):
+            raw = llm.complete(system, user, temperature=0.6, code=True,
+                               json_mode=STORYBOARD_SCHEMA if config.LLM_PROVIDER == "gemini" else True)
+            try:
+                board = _parse_storyboard(raw)
+                if board["kind"] == "lesson":
+                    break
+            except (ValueError, llm.LLMError) as e:
+                _log(job, f"chapter {ci + 1} attempt {attempt + 1} unusable: {e}")
+            board = None
+        if not board:
+            raise llm.LLMError(f"The AI couldn't plan chapter {ci + 1}. Try again in a minute.")
+        if check:
+            board = _check_storyboard(job, board)
+        with _lock:
+            done[0] += 1
+        _update(job, stage=f"chapters {done[0]}/{len(lecture['chapters'])}")
+        return board
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        boards = list(pool.map(plan_chapter, range(len(lecture["chapters"]))))
+    scenes, corrections = [], []
+    for ci, (c, b) in enumerate(zip(lecture["chapters"], boards)):
+        c["worked_example"] = b.get("worked_example", "")
+        for s in b["scenes"]:
+            scenes.append({**s, "chapter": ci})
+        corrections += [f"Chapter {ci + 1}: {x}" for x in b.get("corrections", [])]
+    return {"kind": "lesson", "title": lecture["title"], "level": lecture.get("level", ""),
+            "outline": [c["title"] for c in lecture["chapters"]], "key_ideas": lecture.get("key_ideas", []),
+            "worked_example": "", "misconception": "", "chapters": lecture["chapters"],
+            "corrections": corrections if check else None, "scenes": scenes}
 
 
 def _parse_storyboard(raw: str) -> dict:
