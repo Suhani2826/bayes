@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import threading
 import uuid
+from pathlib import Path
 
 import uvicorn
 from dotenv import set_key
