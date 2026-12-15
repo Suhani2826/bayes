@@ -7,6 +7,10 @@ full lecture in chapters, generated on the spot.
 
 ![The buddy explaining a homework problem: its cursor points at each step, underlines it and adds notes](docs/screenshots/screen-explain.png)
 
+## How this was built
+
+Built with AI coding tools. I designed the features and user experience, and I'm now learning Python to understand and extend the code.
+
 ## Screenshots
 
 | | |
